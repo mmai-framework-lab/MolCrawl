@@ -18,6 +18,7 @@ Writes two tables and prints the per-size rate-1/rate-2 margin.
 
     python scripts/compounds_batch_sweep_cells.py \\
         --arms report/rt1-compounds-batch-sweep-arms-DATE.tsv \\
+               report/rt1-compounds-batch-sweep-added-arms-DATE.tsv \\
         --summary report/rt1-...-summary-bert-DATE.tsv \\
         --curves report/rt1-...-curves-bert-DATE.tsv \\
         --cells-out report/rt1-compounds-batch-sweep-cells-bert-DATE.tsv \\
@@ -269,7 +270,8 @@ def margins(cells):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--arms", required=True, type=Path)
+    parser.add_argument("--arms", required=True, type=Path, nargs="+",
+                        help="one or more derived arm inventories")
     parser.add_argument("--summary", required=True, type=Path)
     parser.add_argument("--curves", required=True, type=Path)
     parser.add_argument("--cells-out", required=True, type=Path)
@@ -277,7 +279,7 @@ def main(argv=None):
     parser.add_argument("--spread", type=Path, help="the equal-fraction table, to print the best batch per fraction")
     args = parser.parse_args(argv)
 
-    arm_rows = read_rows(args.arms)
+    arm_rows = [row for path in args.arms for row in read_rows(path)]
     summary_rows = [row for row in read_rows(args.summary) if row.get("arch") == "bert"]
     curve_rows = read_rows(args.curves)
 
@@ -286,7 +288,8 @@ def main(argv=None):
 
     provenance = {
         "model": "compounds bert batch-size grid",
-        "source": f"{args.summary}; {args.curves}; {args.arms}",
+        "source": f"{args.summary}; {args.curves}; "
+                  f"{'; '.join(str(p) for p in args.arms)}",
         "generated": stamp("scripts/compounds_batch_sweep_cells.py"),
     }
     n_cells = write_tsv(args.cells_out, CELL_COLUMNS, cells, provenance)

@@ -10,7 +10,7 @@ the curve it is read off. The arm's identity comes from the inventory rather tha
 the log, and the log is found by the job name the submitter built out of that same
 inventory, so an arm cannot be mislabelled by a header line.
 
-    compounds_batch_sweep_curves.py --arms rt1-...tsv --logs <dir> \
+    compounds_batch_sweep_curves.py --arms rt1-...tsv [rt1-...added.tsv] --logs <dir> \
         --curves-out rt1-...tsv --summary-out rt1-...tsv [--arch gpt2]
 
 The GPT-2 reader takes nanoGPT's own evaluation line out of the run's log. The BERT
@@ -93,20 +93,54 @@ SUMMARY_COLUMNS = ["arch", "size", "batch", "lr", "steps_planned", "steps_reache
                    "collapsed", "ended", "stopped_at_value", "source"]
 
 
-def read_arms(path, arch):
-    with open(path, newline="", encoding="utf-8") as handle:
-        lines = [line for line in handle if not line.startswith("#")]
-    rows = [r for r in csv.DictReader(lines, delimiter="\t") if r["arch"] == arch]
-    if not rows:
-        raise SystemExit(f"{path}: no {arch} arm")
+def read_arms(paths, arch):
+    """Every arm of ``arch`` in the given inventories, in the order they are named.
+
+    The grid's 68 arms and the arms a later directive adds are derived by different
+    scripts and live in separate inventories, so a pass that has to cover both reads
+    both. An arm that appears twice is kept once; one that appears twice with
+    different values is refused rather than silently resolved, because the two
+    inventories would then disagree about what was run.
+    """
+    if isinstance(paths, (str, os.PathLike)):
+        paths = [paths]
+    rows, seen = [], {}
+    for path in paths:
+        with open(path, newline="", encoding="utf-8") as handle:
+            lines = [line for line in handle if not line.startswith("#")]
+        found = [r for r in csv.DictReader(lines, delimiter="\t") if r["arch"] == arch]
+        if not found:
+            raise SystemExit(f"{path}: no {arch} arm")
+        for row in found:
+            key = (row["arch"], row["size"], row["batch"], row["lr"])
+            if key in seen:
+                shared = set(seen[key]) & set(row)
+                clash = [k for k in sorted(shared) if seen[key][k] != row[k]]
+                if clash:
+                    raise SystemExit(
+                        f"{path}: arm {'/'.join(key)} disagrees with the inventory it "
+                        f"was already read from, in {', '.join(clash)}")
+                continue
+            seen[key] = row
+            rows.append(row)
     return rows
 
 
-def log_for(row, log_dir):
-    """The arm's log, found by the job name the submitter built from the inventory."""
+def log_for(row, log_dirs):
+    """The arm's log, found by the job name the submitter built from the inventory.
+
+    Several directories may be given: a directive's added arms were launched from
+    their own worktree and write their logs beside it, so the grid's logs and theirs
+    sit in different trees. They are searched in the order given and the results
+    concatenated, because a resumed arm's segments are read as one series.
+    """
+    if isinstance(log_dirs, (str, os.PathLike)):
+        log_dirs = [log_dirs]
     stem = (f"mc-cmp-{row['arch']}-{row['size']}-b{row['batch']}"
             f"-lr{row['lr_slug']}")
-    found = sorted(glob.glob(os.path.join(log_dir, f"{stem}-*.out")))
+    found = []
+    for log_dir in log_dirs:
+        found.extend(sorted(glob.glob(os.path.join(log_dir, f"{stem}-*.out"))))
     return found
 
 
@@ -220,8 +254,13 @@ def collapse_stop(log_dir, arm):
     """
     if not log_dir:
         return None
+    if isinstance(log_dir, (str, os.PathLike)):
+        log_dir = [log_dir]
     stop = None
-    for path in sorted(glob.glob(os.path.join(log_dir, f"{job_stem(arm)}-s*.out"))):
+    paths = []
+    for one in log_dir:
+        paths.extend(glob.glob(os.path.join(one, f"{job_stem(arm)}-s*.out")))
+    for path in sorted(paths):
         with open(path, errors="ignore") as handle:
             text = handle.read()
         if COLLAPSE_STOP not in text:
@@ -305,8 +344,12 @@ def rows_for_bert(arms, runs_dir, log_dir=None):
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--arms", required=True)
-    ap.add_argument("--logs", help="the directory holding the run logs (gpt2)")
+    ap.add_argument("--arms", required=True, nargs="+",
+                    help="one or more derived arm inventories; the grid's "
+                         "and a directive's added arms can be passed together")
+    ap.add_argument("--logs", nargs="+",
+                    help="the directory or directories holding the run logs; "
+                         "the grid's and an added arm's may be separate trees")
     ap.add_argument("--runs", help="the directory holding the run output directories "
                                    "(bert)")
     ap.add_argument("--arch", default="gpt2", choices=["gpt2", "bert"],

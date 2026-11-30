@@ -20,7 +20,13 @@
 # the list on commas and the value is truncated there.
 set -uo pipefail
 
-: "${ARMS:?set ARMS to the derived arm inventory TSV}"
+# ARMS may name several inventories, separated by spaces: the grid's 68 arms and the
+# arms a later directive added are derived into separate files, and a pass that has to
+# cover both reads both. It is deliberately unquoted below so the shell splits it; the
+# paths here hold no spaces. (A value passed through --export must not contain a comma:
+# sbatch splits the export list on commas and the value is truncated there.)
+# LOGS likewise may name several log trees, for the same reason.
+: "${ARMS:?set ARMS to the derived arm inventory TSV(s)}"
 : "${CURVES_OUT:?set CURVES_OUT to the curve TSV to write}"
 : "${SUMMARY_OUT:?set SUMMARY_OUT to the per-arm summary TSV to write}"
 ARCH="${ARCH:-gpt2}"
@@ -39,10 +45,10 @@ if [ "${ARCH}" = "bert" ]; then
   # The logs are how a collapse-stop is seen: a collapsed arm saves nothing after it
   # turns, so the newest checkpoint's history can end before the collapse. Optional,
   # because an arm's series is readable without them, but passed whenever LOGS is set.
-  [ -n "${LOGS:-}" ] && READ_FROM+=(--logs "${LOGS}")
+  [ -n "${LOGS:-}" ] && READ_FROM+=(--logs ${LOGS})
 else
   : "${LOGS:?ARCH=gpt2 reads the run logs; set LOGS to the log directory}"
-  READ_FROM=(--logs "${LOGS}")
+  READ_FROM=(--logs ${LOGS})
 fi
 
 REPO="${SLURM_SUBMIT_DIR:-$PWD}"
@@ -65,7 +71,7 @@ echo "read from: ${READ_FROM[*]}"
 
 echo "########## 1. the curves and the per-arm summary ##########"
 "${PYTHON}" scripts/compounds_batch_sweep_curves.py \
-    --arms "${ARMS}" "${READ_FROM[@]}" --arch "${ARCH}" \
+    --arms ${ARMS} "${READ_FROM[@]}" --arch "${ARCH}" \
     --curves-out "${CURVES_OUT}" --summary-out "${SUMMARY_OUT}"
 rc=$?
 echo "-- curves rc=${rc}"

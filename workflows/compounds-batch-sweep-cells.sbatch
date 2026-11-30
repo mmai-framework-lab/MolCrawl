@@ -19,7 +19,12 @@
 # on commas and the value is truncated there.
 set -uo pipefail
 
-: "${ARMS:?set ARMS to the derived arm inventory TSV}"
+# ARMS may name several inventories, separated by spaces: the grid's 68 arms and the
+# arms a later directive added are derived into separate files, and a pass that has to
+# cover both reads both. It is deliberately unquoted below so the shell splits it; the
+# paths here hold no spaces. (A value passed through --export must not contain a comma:
+# sbatch splits the export list on commas and the value is truncated there.)
+: "${ARMS:?set ARMS to the derived arm inventory TSV(s)}"
 : "${SUMMARY:?set SUMMARY to the per-arm summary TSV}"
 : "${CURVES:?set CURVES to the curve TSV}"
 : "${CELLS_OUT:?set CELLS_OUT to the per-cell TSV to write}"
@@ -47,18 +52,19 @@ cd "${REPO}"; mkdir -p workflows/slurm-logs
 
 echo "=== compounds batch-sweep cells on ${SLURMD_NODENAME} @ $(date -Is) ==="
 echo "tree: ${REPO}  $(git rev-parse --abbrev-ref HEAD) $(git rev-parse --short HEAD)"
-for f in "${ARMS}" "${SUMMARY}" "${CURVES}"; do
+for f in ${ARMS} "${SUMMARY}" "${CURVES}"; do
   [ -s "${f}" ] || { echo "missing input: ${f}" >&2; exit 1; }
 done
 
 echo "########## 1. unit tests ##########"
-"${PYTHON}" -m pytest -q tests/unit/test_compounds_batch_sweep_cells.py
+"${PYTHON}" -m pytest -q tests/unit/test_compounds_batch_sweep_cells.py \
+    tests/unit/test_compounds_batch_sweep_multi_inventory.py
 trc=$?
 echo "-- pytest rc=${trc}"
 
 echo
 echo "########## 2. the tables ##########"
-CELL_ARGS=(--arms "${ARMS}" --summary "${SUMMARY}" --curves "${CURVES}"
+CELL_ARGS=(--arms ${ARMS} --summary "${SUMMARY}" --curves "${CURVES}"
            --cells-out "${CELLS_OUT}" --arm-table-out "${ARM_TABLE_OUT}")
 [ -n "${SPREAD:-}" ] && CELL_ARGS+=(--spread "${SPREAD}")
 "${PYTHON}" scripts/compounds_batch_sweep_cells.py "${CELL_ARGS[@]}"
