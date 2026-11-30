@@ -259,6 +259,11 @@ def arm_place(row, siblings):
                  if r.get("origin") == "extend-1126-lr"})
     tail = (f" {added} of them sit above the top the cell first tried, added because "
             f"that top rate won (2026-11-26 answer §8.2)." if added else "")
+    lowered = len({float(r["lr"]) for r in siblings
+                   if r.get("origin") == "extend-down-1130-lr"})
+    tail += (f" {lowered} of them sit below the bottom the cell first tried, added "
+             f"because that bottom rate won (2026-11-30 directive, second addition)."
+             if lowered else "")
     return (f"BERT runs {len(rates)} rates at this size and batch and keeps the lowest "
             f"(§1, §10); this is number {place} of {len(rates)}, against "
             f"{others}.{tail}")

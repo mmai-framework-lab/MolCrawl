@@ -767,3 +767,97 @@ def test_the_added_rates_are_the_ones_the_answer_printed(arms_module):
         seen.add((cell["arch"], cell["size"], cell["batch"]))
     assert seen == {(arch, size, batch) for (arch, size), by_batch in printed.items()
                     for batch in by_batch}
+
+
+# ---------------------------------------------------------------------------
+# The 2026-11-30 directive's second addition: three rates below the bottom of the
+# three small cells whose lowest rate won. The mirror of the 2026-11-26 extension,
+# and checked the same way -- against the rates the directive printed, not against
+# the rule that produced them.
+# ---------------------------------------------------------------------------
+
+
+def test_the_downward_cells_are_the_three_the_directive_names(arms_module):
+    cells = arms_module.downward_cells()
+    assert [(c["arch"], c["size"], c["batch"]) for c in cells] == \
+        list(arms_module.DOWNWARD_SCOPE_1130)
+    assert len(cells) == arms_module.EXPECTED_DOWNWARD["cells"] == 3
+
+
+def test_the_fourth_lowest_rate_cell_is_recorded_rather_than_dropped(arms_module):
+    """A mechanical reading returns four cells and the directive named three.
+
+    The fourth is bert xl batch 4,096. Leaving it out of the scope is a decision;
+    leaving it out of the module would make the scope look like the whole answer.
+    """
+    mechanical = set()
+    for (arch, size), by_batch in arms_module.WINNING_MULTIPLIER_1125.items():
+        for batch in arms_module.BATCHES:
+            tried = (arms_module.BERT_MULTIPLIERS[batch] if arch == "bert"
+                     else arms_module.GPT2_MULTIPLIERS[batch])
+            if abs(by_batch[batch] - min(tried)) < 1e-9:
+                mechanical.add((arch, size, batch))
+    assert mechanical == set(arms_module.DOWNWARD_SCOPE_1130) | \
+        set(arms_module.DOWNWARD_OUT_OF_SCOPE)
+    assert ("bert", "xl", 4096) in arms_module.DOWNWARD_OUT_OF_SCOPE
+
+
+def test_the_lowered_rates_are_the_ones_the_directive_printed(arms_module):
+    printed = arms_module.EXPECTED_DOWNWARD_LR
+    assert sum(len(v) for by_batch in printed.values()
+               for v in by_batch.values()) == arms_module.EXPECTED_DOWNWARD["arms"] == 9
+    for cell in arms_module.downward_cells():
+        want = printed[(cell["arch"], cell["size"])][cell["batch"]]
+        got = [arms_module.scaled_rate(cell["arch"], cell["size"], cell["batch"], m)
+               for m in cell["added"]]
+        assert sorted(arms_module.three_sig(v) for v in got) == \
+            sorted(arms_module.three_sig(v) for v in want), cell
+
+
+def test_every_lowered_rate_is_below_the_cells_bottom(arms_module):
+    """A rate inside the range the cell already ran would not extend it."""
+    for cell in arms_module.downward_cells():
+        bottom = min(arms_module.scaled_rate(cell["arch"], cell["size"],
+                                             cell["batch"], m)
+                     for m in cell["tried"])
+        for multiplier in cell["added"]:
+            lr = arms_module.scaled_rate(cell["arch"], cell["size"], cell["batch"],
+                                         multiplier)
+            assert lr < bottom, (cell, multiplier, lr, bottom)
+
+
+def test_the_downward_step_continues_the_grids_own_factor(arms_module):
+    """0.7 -> 0.5 -> 0.35 -> 0.25, each about the 1.4 the grid is spaced by."""
+    steps = [0.7] + arms_module.DOWNWARD_MULTIPLIERS[2]
+    for above, below in zip(steps, steps[1:]):
+        assert 1.37 < above / below < 1.44, (above, below)
+
+
+def test_the_multiplier_label_keeps_the_old_labels_and_separates_the_new(arms_module):
+    """One decimal collapsed 0.35 and 0.25 onto their neighbours' labels."""
+    label = arms_module.multiplier_label
+    assert [label(m) for m in (0.7, 1.0, 1.4, 2.0, 2.8, 4.0)] == \
+        ["0.7", "1.0", "1.4", "2.0", "2.8", "4.0"]
+    assert [label(m) for m in (0.5, 0.35, 0.25)] == ["0.5", "0.35", "0.25"]
+    assert len({label(m) for m in (0.25, 0.35, 0.5, 0.7)}) == 4
+
+
+def test_the_two_extensions_are_independent(arms_module, micro_set):
+    """Neither flag changes what the other derives, and neither changes the 68."""
+    plain = arms_module.arms(micro_set)
+    up = arms_module.arms(micro_set, extension=True)
+    down = arms_module.arms(micro_set, extend_down=True)
+    both = arms_module.arms(micro_set, extension=True, extend_down=True)
+    assert len(plain) == 68
+    assert len(down) == 68 + 9
+    assert len(up) == 68 + 45 + 2
+    assert len(both) == 68 + 45 + 2 + 9
+    assert [r for r in down if r["origin"] == "grid-1120"] == plain
+    assert sum(1 for r in both if r["origin"] == "extend-down-1130-lr") == 9
+
+
+def test_no_lowered_arm_takes_an_existing_arms_name(arms_module, micro_set):
+    """Two cells of one size can land on the same rate; the batch keeps them apart."""
+    both = arms_module.arms(micro_set, extension=True, extend_down=True)
+    stems = [r["out_dir"] for r in both]
+    assert len(stems) == len(set(stems))

@@ -39,6 +39,11 @@
 # §4 probe output above. Deriving the extension without that file is allowed, and then
 # the literal stands alone; deriving it against a file that disagrees is not.
 #
+# ARMS_EXTEND_DOWN=1 adds the 2026-11-30 directive's second addition: three rates below the
+# bottom of every cell the directive names, whose lowest rate won. It reads the same
+# winners literal ARMS_EXTENSION does, so WINNERS_FROM_SUMMARY applies to it too. The
+# two are independent; pass both to derive the whole grid as it now stands.
+#
 # A value passed through --export must not contain a comma: sbatch splits the list on
 # commas and the value is truncated there. A glob is passed unquoted on purpose and is
 # expanded by the generator, not by this shell.
@@ -72,6 +77,7 @@ echo "=== molnl batch-sweep arms on ${SLURMD_NODENAME} @ $(date -Is) ==="
 echo "tree:      ${REPO}  $(git rev-parse --abbrev-ref HEAD) $(git rev-parse --short HEAD)"
 echo "micro set: ${SET}"
 echo "extension: $([ "${ARMS_EXTENSION:-0}" = "1" ] && echo "on (2026-11-26 answer)" || echo off)"
+echo "downward:  $([ "${ARMS_EXTEND_DOWN:-0}" = "1" ] && echo "on (2026-11-30 directive)" || echo off)"
 echo "configs:   $([ "${WRITE}" = "1" ] && echo write || echo "check only")"
 echo "output:    ${ARMS_OUT}"
 echo "s9 table:  ${SHAPES_TABLE_OUT:-(not asked for)}"
@@ -107,7 +113,8 @@ fi
 echo
 echo "########## 1. the arm inventory, against the directive's tables ##########"
 ext=()
-[ "${ARMS_EXTENSION:-0}" = "1" ] && ext=(--extension)
+[ "${ARMS_EXTENSION:-0}" = "1" ] && ext+=(--extension)
+[ "${ARMS_EXTEND_DOWN:-0}" = "1" ] && ext+=(--extend-down)
 "${PYTHON}" scripts/molnl_batch_sweep_arms.py \
     --micro-batch-set "${SET}" --out "${ARMS_OUT}" "${ext[@]}"
 step=$?; echo "-- arms rc=${step}"; [ "${step}" -eq 0 ] || rc="${step}"

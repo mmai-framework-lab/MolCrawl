@@ -125,11 +125,13 @@ only_o=""; [ -n "${ONLY_ORIGIN:-}" ] && only_o=" ${ONLY_ORIGIN} "
 # ONLY_MULTIPLIERS narrows by the rate column's multiplier, which is the lever a
 # staged launch needs: the top of the range answers whether the range is now wide
 # enough, and the rates inside it are only worth running where it is not. The value
-# is matched as the inventory writes it, to one decimal (0.7 1.0 1.4 2.0 2.8 4.0).
+# is matched as the inventory writes it: one decimal down to 0.5 (0.5 0.7 1.0 1.4 2.0
+# 2.8 4.0) and two below it (0.35 0.25), because one decimal would turn 0.35 and 0.25
+# into 0.3 and 0.2 and the 2026-11-30 arms would share a label with nothing.
 only_m=""; [ -n "${ONLY_MULTIPLIERS:-}" ] && only_m=" ${ONLY_MULTIPLIERS} "
 # A misspelled origin would match nothing and submit nothing, which reads the same as
 # "that part is already running". Names are checked against the ones the inventory uses.
-KNOWN_ORIGINS=" grid-1120 extend-1126-lr extend-1126-shape "
+KNOWN_ORIGINS=" grid-1120 extend-1126-lr extend-1126-shape extend-down-1130-lr "
 for o in ${ONLY_ORIGIN:-}; do
   case "${KNOWN_ORIGINS}" in
     *" ${o} "*) ;;
