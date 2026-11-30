@@ -218,6 +218,23 @@ WINNERS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
 #: multiplier batch 256 needs to reach it is 4.0.
 EXTENSION_MULTIPLIERS = {2: [1.4, 2.0, 2.8, 4.0], 3: [2.0, 2.8, 4.0]}
 
+#: 2026-11-30 directive's second addition. The mirror of the above: more rates *below* the
+#: cell's bottom, keyed by how many the cell already tried. The step is the grid's own
+#: 1.4x continued downward from 0.7 -- 0.7/1.4 = 0.5, 0.5/1.4 = 0.35, 0.35/1.4 = 0.25 --
+#: so the spacing is the one every other rate in this grid is spaced by. The centre
+#: does not move, so the rate is still the 2,560 value times sqrt(batch / 2560).
+DOWNWARD_MULTIPLIERS = {2: [0.5, 0.35, 0.25]}
+
+#: The directive names three cells, and a mechanical reading of "the winner was the
+#: lowest rate the cell tried" returns four. The fourth is bert xl batch 4,096, which
+#: tried three rates and won at 0.7. It is left out because the directive left it out,
+#: not because the reading excludes it; DOWNWARD_OUT_OF_SCOPE records it so that the
+#: difference is checked rather than lost, and so a later directive that wants it has
+#: the cell already named.
+DOWNWARD_SCOPE_1130 = (("bert", "small", 256), ("bert", "small", 512),
+                       ("bert", "small", 1024))
+DOWNWARD_OUT_OF_SCOPE = (("bert", "xl", 4096),)
+
 #: §15. One BERT arm run again with nothing changed but how many blocks one GPU takes
 #: at a time, to measure on the BERT side the spread the gpt2 xl pairs showed. The
 #: directive names the arm: small, batch 2,048, 8.94e-4 -- the x1.0 column. The grid
@@ -285,6 +302,46 @@ def extension_cells():
     return cells
 
 
+def downward_cells():
+    """The 2026-11-30 directive's cells: winner at the lowest rate the cell tried.
+
+    The reading is mechanical, and then cut to the three cells the directive names.
+    A cell that the reading returns and the directive did not name is only allowed
+    through if it is in DOWNWARD_OUT_OF_SCOPE, so a cell that turns up later is
+    reported instead of being dropped.
+    """
+    found = []
+    for (arch, size), by_batch in WINNING_MULTIPLIER_1125.items():
+        for batch in BATCHES:
+            tried = BERT_MULTIPLIERS[batch] if arch == "bert" else GPT2_MULTIPLIERS[batch]
+            if abs(by_batch[batch] - min(tried)) > 1e-9:
+                continue
+            found.append((arch, size, batch, tuple(tried), by_batch[batch]))
+    loose = [k[:3] for k in found
+             if k[:3] not in DOWNWARD_SCOPE_1130 and k[:3] not in DOWNWARD_OUT_OF_SCOPE]
+    if loose:
+        raise SystemExit("the lowest-rate reading returns cells that are neither in "
+                         "the 2026-11-30 directive nor recorded as out of its scope: "
+                         + ", ".join(f"{a} {z} batch {b}" for a, z, b in loose))
+    missing = [k for k in DOWNWARD_SCOPE_1130 if k not in [f[:3] for f in found]]
+    if missing:
+        raise SystemExit("the 2026-11-30 directive names cells whose winner was not "
+                         "the lowest rate tried: "
+                         + ", ".join(f"{a} {z} batch {b}" for a, z, b in missing))
+    cells = []
+    for arch, size, batch, tried, won in found:
+        if (arch, size, batch) not in DOWNWARD_SCOPE_1130:
+            continue
+        added = DOWNWARD_MULTIPLIERS.get(len(tried))
+        if added is None:
+            raise SystemExit(f"{arch} {size} batch {batch} tried {len(tried)} rates, "
+                             f"and DOWNWARD_MULTIPLIERS has no row for that count")
+        cells.append({"arch": arch, "size": size, "batch": batch,
+                      "tried": list(tried), "won": won, "added": list(added)})
+    cells.sort(key=lambda c: (c["arch"], SIZES.index(c["size"]), c["batch"]))
+    return cells
+
+
 #: §8.2's own counts, to be compared against rather than derived from.
 EXPECTED_EXTENSION = {"cells": 12, "arms": 45, "shape_replicates": 2}
 
@@ -309,6 +366,17 @@ EXPECTED_EXTENSION_LR = {
         512: [1.98e-5, 2.83e-5, 3.96e-5, 5.65e-5],
         1024: [2.80e-5, 4.00e-5, 5.60e-5, 7.99e-5],
         2048: [5.65e-5, 7.91e-5, 1.13e-4],
+    },
+}
+
+#: the 2026-11-30 directive's second addition: its own counts and printed rates, compared against rather than
+#: derived from, the way the directive's own tables are.
+EXPECTED_DOWNWARD = {"cells": 3, "arms": 9}
+EXPECTED_DOWNWARD_LR = {
+    ("bert", "small"): {
+        256: [1.58e-4, 1.11e-4, 7.91e-5],
+        512: [2.24e-4, 1.57e-4, 1.12e-4],
+        1024: [3.16e-4, 2.21e-4, 1.58e-4],
     },
 }
 
@@ -413,6 +481,19 @@ def lr_slug(value: float) -> str:
     return f"{mantissa.replace('.', 'p')}e{abs(int(exponent))}"
 
 
+def multiplier_label(multiplier: float) -> str:
+    """``1.0`` -> ``1.0``, ``0.35`` -> ``0.35``.
+
+    One decimal is what every multiplier up to 2026-11-27 needed, and formatting at
+    one decimal is what the column did. The 2026-11-30 rates go below 0.5, where
+    one decimal turns 0.35 into 0.3 and 0.25 into 0.2 -- two rows that would then
+    carry the same label as each other's neighbours. Two decimals with the trailing
+    zero stripped leaves every existing label exactly as it was.
+    """
+    text = f"{multiplier:.2f}".rstrip("0")
+    return text + "0" if text.endswith(".") else text
+
+
 def scaled_rate(arch: str, size: str, batch: int, multiplier: float) -> float:
     """§3: the 2,560 rate times sqrt(batch / 2560), times the column's multiplier."""
     base = BASE_LR_2560[arch][size]
@@ -477,7 +558,7 @@ def accumulation_with_micro(arch: str, batch: int, micro: int):
     return micro, batch // divisor, world
 
 
-def arms(which_set: str, extension: bool = False):
+def arms(which_set: str, extension: bool = False, extend_down: bool = False):
     rows = []
     #: §8.2's three rates per in-scope cell, and §15's two shapes of one existing arm.
     #: Both are empty unless the extension is asked for, so the 68 arms the grid ran
@@ -490,6 +571,11 @@ def arms(which_set: str, extension: bool = False):
         key = (SHAPE_REPLICATE_ARM["arch"], SHAPE_REPLICATE_ARM["size"],
                SHAPE_REPLICATE_ARM["batch"])
         added_shapes[key] = (SHAPE_REPLICATE_ARM["multiplier"], SHAPE_REPLICATE_MICRO)
+    #: 2026-11-30, the second addition: three rates below the bottom of each named cell.
+    lowered_rates = {}
+    if extend_down:
+        for cell in downward_cells():
+            lowered_rates[(cell["arch"], cell["size"], cell["batch"])] = cell["added"]
 
     for arch in ("bert", "gpt2"):
         multipliers = BERT_MULTIPLIERS if arch == "bert" else GPT2_MULTIPLIERS
@@ -502,6 +588,8 @@ def arms(which_set: str, extension: bool = False):
                 plan = [(m, "grid-1120", None) for m in multipliers[batch]]
                 plan += [(m, "extend-1126-lr", None)
                          for m in added_rates.get((arch, size, batch), [])]
+                plan += [(m, "extend-down-1130-lr", None)
+                         for m in lowered_rates.get((arch, size, batch), [])]
                 shape = added_shapes.get((arch, size, batch))
                 if shape is not None:
                     plan += [(shape[0], "extend-1126-shape", m) for m in shape[1]]
@@ -523,7 +611,7 @@ def arms(which_set: str, extension: bool = False):
                         micro, accum, world = accumulation(arch, size, batch, which_set)
                     rows.append({
                         "arch": arch, "size": size, "batch": batch, "lr": f"{lr:.2e}",
-                        "lr_multiplier": f"{multiplier:.1f}", "lr_slug": slug,
+                        "lr_multiplier": multiplier_label(multiplier), "lr_slug": slug,
                         "steps": steps,
                         "warmup_steps": warmup_for(arch, steps),
                         "eval_interval": eval_interval,
@@ -678,6 +766,51 @@ def check(rows, which_set: str) -> int:
         print("  cells: " + ", ".join(
             f"{c['size']} b{c['batch']} x{c['won']}->{c['added']}" for c in cells))
 
+    lowered = [r for r in rows if r["origin"] == "extend-down-1130-lr"]
+    if lowered:
+        print("\n  --- the 2026-11-30 directive's second addition ---")
+        cells = downward_cells()
+        for label, got, want in (
+                ("cells in scope", len(cells), EXPECTED_DOWNWARD["cells"]),
+                ("rates added", len(lowered), EXPECTED_DOWNWARD["arms"])):
+            ok = got == want
+            if not ok:
+                problems += 1
+            print(f"  {'ok' if ok else '**'} {label:18s} {got} (directive {want})")
+        for cell in cells:
+            want = EXPECTED_DOWNWARD_LR.get((cell["arch"], cell["size"]), {}).get(
+                cell["batch"])
+            got = [scaled_rate(cell["arch"], cell["size"], cell["batch"], m)
+                   for m in cell["added"]]
+            if want is None:
+                problems += 1
+                print(f"  ** {cell['arch']} {cell['size']} batch {cell['batch']}: "
+                      f"the directive prints no rates for this cell")
+            elif [three_sig(v) for v in sorted(got)] != [three_sig(v)
+                                                         for v in sorted(want)]:
+                problems += 1
+                print(f"  ** {cell['arch']} {cell['size']} batch {cell['batch']}: "
+                      f"derived {[f'{v:.2e}' for v in got]} against directive "
+                      f"{[f'{v:.2e}' for v in want]}")
+        # The mirror of the extension's check: every added rate is below every rate
+        # the cell already ran. A rate that lands inside the tried range is not an
+        # extension of it, and the three cells are being extended because their
+        # winner sat on the bottom edge.
+        for cell in cells:
+            bottom = min(scaled_rate(cell["arch"], cell["size"], cell["batch"], m)
+                         for m in cell["tried"])
+            for multiplier in cell["added"]:
+                lr = scaled_rate(cell["arch"], cell["size"], cell["batch"], multiplier)
+                if not lr < bottom:
+                    problems += 1
+                    print(f"  ** {cell['arch']} {cell['size']} batch {cell['batch']}: "
+                          f"added {lr:.2e} (x{multiplier}) is not below the cell's "
+                          f"bottom {bottom:.2e}")
+        print("  cells: " + ", ".join(
+            f"{c['size']} b{c['batch']} x{c['won']}->{c['added']}" for c in cells))
+        print("  left out of scope by the directive, and recorded: " + ", ".join(
+            f"{a} {z} b{b}" for a, z, b in DOWNWARD_OUT_OF_SCOPE))
+
     rates = sum(len(EXPECTED_LR[a][s][b])
                 for a in EXPECTED_LR for s in SIZES for b in BATCHES)
     print(f"\n  compared: {rates} rates, {2 * len(BATCHES)} step counts, "
@@ -701,10 +834,15 @@ def main(argv=None) -> int:
                          "the top of every cell whose top rate won (§8.2), and one "
                          "arm at two more block counts (§15). Without it, the 68 arms "
                          "the grid ran are derived and nothing else")
+    ap.add_argument("--extend-down", action="store_true",
+                    help="also derive the 2026-11-30 directive's second addition: three rates "
+                         "below the bottom of every cell the directive names, whose "
+                         "lowest rate won. Independent of --extension")
     args = ap.parse_args(argv)
     check_name(args.out)
 
-    rows = arms(args.micro_batch_set, extension=args.extension)
+    rows = arms(args.micro_batch_set, extension=args.extension,
+                extend_down=args.extend_down)
     by_origin = {}
     for row in rows:
         by_origin[row["origin"]] = by_origin.get(row["origin"], 0) + 1
@@ -759,11 +897,17 @@ def main(argv=None) -> int:
             f"{WORLD_SIZE['bert']} GPUs, GPT-2 with no world-size factor",
             "the 68 arms with origin grid-1120 ran 2026-11-20 to 11-25 and are "
             "reported in rt1-molnl-bsweep-arm-summary-20261125.tsv; rows with "
-            "origin extend-1126-lr or extend-1126-shape have not run",
+            "origin extend-1126-lr or extend-1126-shape were submitted 2026-11-27; "
+            "rows with origin extend-down-1130-lr have not run",
             "extension (2026-11-26 answer): three rates above the top of every cell "
             "whose top rate won (§8.2, BERT only), and one arm at two more block "
             "counts (§15)" if args.extension else
             "extension: not asked for, so only the grid's own 68 arms are here",
+            "downward extension (2026-11-30 directive's second addition): three rates below the "
+            "bottom of bert small batches 256, 512 and 1,024, whose lowest rate won. "
+            "bert xl batch 4,096 also won at its lowest rate and the directive leaves "
+            "it out" if args.extend_down else
+            "downward extension: not asked for",
         ],
         "job": os.environ.get("SLURM_JOB_ID") or None,
     })
