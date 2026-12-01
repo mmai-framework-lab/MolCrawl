@@ -114,10 +114,15 @@ def test_arms_that_have_not_been_started_are_allowed_when_they_are_counted(tmp_p
     """
     import subprocess
 
-    arms = inventory(tmp_path, "added.tsv", [
-        ("bert", "medium", "256", "1.77e-04", "2.0", "450000"),
-        ("bert", "medium", "512", "2.50e-04", "2.0", "225000"),
-    ])
+    # out_dir as well: reading a BERT arm looks for its run directory under --runs,
+    # and the inventory this test stands for carries that column.
+    arms = tmp_path / "added.tsv"
+    arms.write_text(
+        "#! report-tsv 1\n"
+        + HEADER.rstrip("\n") + "\tout_dir\n"
+        + "bert\tmedium\t256\t1.77e-04\t2.0\t450000\tcompounds-medium-b256-lr1p77e4\n"
+        + "bert\tmedium\t512\t2.50e-04\t2.0\t225000\tcompounds-medium-b512-lr2p5e4\n",
+        encoding="utf-8")
     runs = tmp_path / "runs"
     runs.mkdir()
     logs = tmp_path / "logs"
