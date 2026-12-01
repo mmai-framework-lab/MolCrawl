@@ -3,7 +3,7 @@
 #
 #   LEARNING_SOURCE_DIR=<input root> MODEL_OUTPUT_ROOT=<output root> \
 #   ARMS=<rt1-...arms.tsv> SUBMIT_RECORD=<record file> [ARCH=gpt2] \
-#   [ONLY_BATCHES="256 512"] [ONLY_STAGES=1] [DRY=1] \
+#   [ONLY_SIZES="medium"] [ONLY_BATCHES="256 512"] [ONLY_STAGES=1] [DRY=1] \
 #       workflows/submit-compounds-batch-sweep.sh
 #
 # ONLY_STAGES submits just the arms whose inventory row carries one of those values in
@@ -18,6 +18,12 @@
 # directive added batch 256 to a GPT-2 column whose other 16 arms were finished and
 # are explicitly not to be re-run, so submitting by architecture alone would start
 # them again. Unset, every arm of the architecture is submitted.
+#
+# ONLY_SIZES submits just the arms at those model sizes. A stage of the 2026-11-27b
+# additions is not launched whole: on 2026-12-01 stage 2 was medium's four surviving
+# cells only, because medium batch 4096 had collapsed at stage 1 and large's three
+# cells were still running their stage 1. Selecting by stage and batch alone would
+# have started five arms the directive did not ask for.
 #
 # ARCH=gpt2 submits one job per arm; ARCH=bert submits a chain of segments per arm,
 # because a BERT arm of this grid outruns the 96-hour limit at three of the four sizes.
@@ -56,6 +62,18 @@
 # would be submitted.
 set -uo pipefail
 
+# This repository carries two spellings of the dry-run flag -- seventeen submitters read
+# DRY_RUN and six read DRY, this one among them. On 2026-11-27 DRY_RUN=1 was typed in
+# front of the molnl submitter, the shell set a variable nothing reads, and twelve arms
+# started from a command meant only to print them. Whichever name a reader carries over
+# from the script they used last, one of the two is silent. Here it is not.
+for _dry_like in $(compgen -v | grep '^DRY' || true); do
+  [ "${_dry_like}" = "DRY" ] && continue
+  echo "${_dry_like} is set, and this script reads only DRY." >&2
+  echo "A dry run is DRY=1. Unset ${_dry_like} and say what was meant." >&2
+  exit 1
+done
+
 : "${LEARNING_SOURCE_DIR:?export LEARNING_SOURCE_DIR to the packed compounds input root}"
 : "${MODEL_OUTPUT_ROOT:?export MODEL_OUTPUT_ROOT to a runs root outside the input tree}"
 : "${ARMS:?set ARMS to the derived arm inventory TSV}"
@@ -86,6 +104,8 @@ submitted=0
 # framework's columns are -- would collapse and shift every later field.
 only=""
 [ -n "${ONLY_BATCHES:-}" ] && only=" ${ONLY_BATCHES} "
+sizes=""
+[ -n "${ONLY_SIZES:-}" ] && sizes=" ${ONLY_SIZES} "
 stages=""
 if [ -n "${ONLY_STAGES:-}" ]; then
   # sed -n '1p' rather than head -1: head closes the pipe as soon as it has the line,
@@ -99,13 +119,14 @@ if [ -n "${ONLY_STAGES:-}" ]; then
   stages=" ${ONLY_STAGES} "
 fi
 rows=$(grep -v '^#' "${ARMS}" | awk -F'\t' -v want="${ARCH}" -v only="${only}" \
-  -v stages="${stages}" '
+  -v sizes="${sizes}" -v stages="${stages}" '
   NR == 1 { for (i = 1; i <= NF; i++) at[$i] = i; next }
   $at["arch"] == want && (only == "" || index(only, " " $at["batch"] " ") > 0) &&
+  (sizes == "" || index(sizes, " " $at["size"] " ") > 0) &&
   (stages == "" || index(stages, " " $at["stage"] " ") > 0) {
     print $at["size"], $at["batch"], $at["lr_slug"], $at["config"]
   }')
-[ -n "${rows}" ] || { echo "no ${ARCH} arm in ${ARMS}${ONLY_BATCHES:+ at batch ${ONLY_BATCHES}}${ONLY_STAGES:+ at stage ${ONLY_STAGES}}" >&2; exit 1; }
+[ -n "${rows}" ] || { echo "no ${ARCH} arm in ${ARMS}${ONLY_SIZES:+ at size ${ONLY_SIZES}}${ONLY_BATCHES:+ at batch ${ONLY_BATCHES}}${ONLY_STAGES:+ at stage ${ONLY_STAGES}}" >&2; exit 1; }
 
 while read -r size batch slug cfg; do
   [ -f "${cfg}" ] || { echo "no config at ${cfg}" >&2; exit 1; }
