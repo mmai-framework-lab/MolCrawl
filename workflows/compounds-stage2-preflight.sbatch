@@ -66,6 +66,7 @@ echo "########## 3. the dry run, from the run tree ##########"
 filters=()
 [ -n "${SIZES}" ] && filters+=(ONLY_SIZES="${SIZES}")
 [ -n "${BATCHES}" ] && filters+=(ONLY_BATCHES="${BATCHES}")
+[ -n "${FIRST_SEGMENT_TIME:-}" ] && filters+=(FIRST_SEGMENT_TIME="${FIRST_SEGMENT_TIME}")
 ( cd "${TREE}" && env DRY=1 ARCH=bert ARMS="${ARMS}" \
   ${filters[@]+"${filters[@]}"} ONLY_STAGES="${STAGE}" \
   LEARNING_SOURCE_DIR=/data1/rkp00024/matsubara/MolCrawl/learning_source_20260805_compounds_packed \
