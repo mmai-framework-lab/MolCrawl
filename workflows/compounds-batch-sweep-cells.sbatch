@@ -37,6 +37,25 @@ _today="$(date +%Y-%m-%d)"
 CELLS_OUT="${CELLS_OUT//DATE/${_today}}"
 ARM_TABLE_OUT="${ARM_TABLE_OUT//DATE/${_today}}"
 
+# Two passes that run on the same day resolve DATE to the same name. On 2026-11-25 and
+# 2026-11-30 two of them covered different sets of arms -- the grid's 68, and the 68
+# plus a directive's additions -- and the later one would have replaced the earlier
+# without saying so. An output that is already there is therefore refused, and the line
+# that says which pass wrote it is printed. OVERWRITE=1 replaces it deliberately.
+refuse_if_present() {
+  local path="$1"
+  [ -e "${path}" ] || return 0
+  if [ "${OVERWRITE:-0}" = "1" ]; then
+    echo "OVERWRITE=1: replacing ${path}"
+    return 0
+  fi
+  echo "${path} is already there; this pass would replace it." >&2
+  grep -m1 '^# generated:' "${path}" >&2 || echo "# (no generated line)" >&2
+  grep -m1 '^# source:' "${path}" >&2 || true
+  echo "Pass OVERWRITE=1 to replace it, or give an output path of its own." >&2
+  return 1
+}
+
 REPO="${SLURM_SUBMIT_DIR:-$PWD}"
 if [ -x "${REPO}/miniconda/bin/python" ]; then
   PYROOT="${REPO}"
@@ -54,6 +73,10 @@ echo "=== compounds batch-sweep cells on ${SLURMD_NODENAME} @ $(date -Is) ==="
 echo "tree: ${REPO}  $(git rev-parse --abbrev-ref HEAD) $(git rev-parse --short HEAD)"
 for f in ${ARMS} "${SUMMARY}" "${CURVES}"; do
   [ -s "${f}" ] || { echo "missing input: ${f}" >&2; exit 1; }
+done
+
+for _out in "${CELLS_OUT}" "${ARM_TABLE_OUT}"; do
+  refuse_if_present "${_out}" || exit 1
 done
 
 echo "########## 1. unit tests ##########"

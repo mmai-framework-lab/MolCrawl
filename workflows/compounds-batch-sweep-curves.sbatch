@@ -12,7 +12,13 @@
 # the login node is not allowed here.
 #
 #   sbatch --export=ALL,ARMS=<...>/rt1-...tsv,LOGS=<log dir>,CURVES_OUT=<...>/rt1-...tsv,SUMMARY_OUT=<...>/rt1-...tsv \
+#          [SPREAD_OUT=<...>/rt1-...tsv] \
 #          workflows/compounds-batch-sweep-curves.sbatch
+#
+# SPREAD_OUT, when set, also writes the table read at equal fractions of the budget.
+# That table takes the curve and the summary this job has just written, so it belongs
+# here rather than in a second job someone has to remember to run: it was regenerated
+# by hand from 2026-11-24 to 2026-11-30 and was absent from every automatic pass.
 #
 # ARCH defaults to gpt2, which reads the run logs and needs LOGS. ARCH=bert reads each
 # run's newest checkpoint and needs RUNS, the directory holding the run output
@@ -38,6 +44,7 @@ ARCH="${ARCH:-gpt2}"
 _today="$(date +%Y-%m-%d)"
 CURVES_OUT="${CURVES_OUT//DATE/${_today}}"
 SUMMARY_OUT="${SUMMARY_OUT//DATE/${_today}}"
+[ -n "${SPREAD_OUT:-}" ] && SPREAD_OUT="${SPREAD_OUT//DATE/${_today}}"
 
 if [ "${ARCH}" = "bert" ]; then
   : "${RUNS:?ARCH=bert reads trainer_state.json; set RUNS to the run output root}"
@@ -50,6 +57,25 @@ else
   : "${LOGS:?ARCH=gpt2 reads the run logs; set LOGS to the log directory}"
   READ_FROM=(--logs ${LOGS})
 fi
+
+# Two passes that run on the same day resolve DATE to the same name. On 2026-11-25 and
+# 2026-11-30 two of them covered different sets of arms -- the grid's 68, and the 68
+# plus a directive's additions -- and the later one would have replaced the earlier
+# without saying so. An output that is already there is therefore refused, and the line
+# that says which pass wrote it is printed. OVERWRITE=1 replaces it deliberately.
+refuse_if_present() {
+  local path="$1"
+  [ -e "${path}" ] || return 0
+  if [ "${OVERWRITE:-0}" = "1" ]; then
+    echo "OVERWRITE=1: replacing ${path}"
+    return 0
+  fi
+  echo "${path} is already there; this pass would replace it." >&2
+  grep -m1 '^# generated:' "${path}" >&2 || echo "# (no generated line)" >&2
+  grep -m1 '^# source:' "${path}" >&2 || true
+  echo "Pass OVERWRITE=1 to replace it, or give an output path of its own." >&2
+  return 1
+}
 
 REPO="${SLURM_SUBMIT_DIR:-$PWD}"
 if [ -x "${REPO}/miniconda/bin/python" ]; then
@@ -69,6 +95,10 @@ echo "tree: ${REPO}  $(git rev-parse --abbrev-ref HEAD) $(git rev-parse --short 
 echo "arch: ${ARCH}"
 echo "read from: ${READ_FROM[*]}"
 
+for _out in "${CURVES_OUT}" "${SUMMARY_OUT}" ${SPREAD_OUT:+"${SPREAD_OUT}"}; do
+  refuse_if_present "${_out}" || exit 1
+done
+
 echo "########## 1. the curves and the per-arm summary ##########"
 "${PYTHON}" scripts/compounds_batch_sweep_curves.py \
     --arms ${ARMS} "${READ_FROM[@]}" --arch "${ARCH}" \
@@ -76,12 +106,24 @@ echo "########## 1. the curves and the per-arm summary ##########"
 rc=$?
 echo "-- curves rc=${rc}"
 
+src=0
+if [ -n "${SPREAD_OUT:-}" ]; then
+  echo
+  echo "########## 2. the table read at equal fractions ##########"
+  "${PYTHON}" scripts/compounds_batch_sweep_spread.py \
+      --curves "${CURVES_OUT}" --summary "${SUMMARY_OUT}" --out "${SPREAD_OUT}"
+  src=$?
+  echo "-- spread rc=${src}"
+fi
+
 echo
-echo "########## 2. unit tests ##########"
-"${PYTHON}" -m pytest -q tests/unit/test_compounds_batch_sweep_curves.py
+echo "########## 3. unit tests ##########"
+"${PYTHON}" -m pytest -q tests/unit/test_compounds_batch_sweep_curves.py \
+    tests/unit/test_compounds_batch_sweep_spread.py \
+    tests/unit/test_compounds_batch_sweep_multi_inventory.py
 trc=$?
 echo "-- pytest rc=${trc}"
 
 echo
-echo "=== rc=$((rc + trc)) @ $(date -Is) ==="
-exit $((rc + trc))
+echo "=== rc=$((rc + src + trc)) @ $(date -Is) ==="
+exit $((rc + src + trc))
