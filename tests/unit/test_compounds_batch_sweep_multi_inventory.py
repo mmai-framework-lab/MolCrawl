@@ -128,8 +128,8 @@ def test_arms_that_have_not_been_started_are_allowed_when_they_are_counted(tmp_p
             [sys.executable, str(ROOT / "scripts" / "compounds_batch_sweep_curves.py"),
              "--arms", str(arms), "--arch", "bert", "--runs", str(runs),
              "--logs", str(logs),
-             "--curves-out", str(tmp_path / "c.tsv"),
-             "--summary-out", str(tmp_path / "s.tsv"), *extra],
+             "--curves-out", str(tmp_path / "rt1-c.tsv"),
+             "--summary-out", str(tmp_path / "rt1-s.tsv"), *extra],
             capture_output=True, text=True, cwd=str(ROOT))
 
     unstated = run()
