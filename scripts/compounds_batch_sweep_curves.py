@@ -356,6 +356,14 @@ def main(argv=None) -> int:
                     help="gpt2 reads the run logs, bert reads trainer_state.json")
     ap.add_argument("--curves-out", required=True)
     ap.add_argument("--summary-out", required=True)
+    ap.add_argument("--expect-missing", type=int, default=0,
+                    help="how many arms of the inventory are expected to have no "
+                         "output yet. A directive's additions are launched a stage "
+                         "at a time, so an inventory of them holds arms that have "
+                         "not been started; the pass still fails when the number "
+                         "differs from this, because an arm that ran and left "
+                         "nothing readable is a different thing from one that has "
+                         "not run.")
     args = ap.parse_args(argv)
     check_name(args.curves_out)
     check_name(args.summary_out)
@@ -477,7 +485,14 @@ def main(argv=None) -> int:
     }))
     print(f"\n{len(curves)} curve rows -> {args.curves_out}")
     print(f"{len(summary)} arm rows -> {args.summary_out}")
-    return 0 if not missing else 1
+    if len(missing) == args.expect_missing:
+        if missing:
+            print(f"{len(missing)} arm(s) with no output, as expected "
+                  f"(--expect-missing {args.expect_missing})")
+        return 0
+    print(f"** {len(missing)} arm(s) with no output, expected "
+          f"{args.expect_missing} (--expect-missing)")
+    return 1
 
 
 if __name__ == "__main__":

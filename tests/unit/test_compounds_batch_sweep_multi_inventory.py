@@ -102,3 +102,49 @@ def test_a_collapse_stop_is_found_in_either_log_tree(tmp_path):
     # the grid's tree alone cannot see it, which is the reading this change replaces
     assert collapse_stop(grid, arm()) is None
     assert collapse_stop([grid], arm()) is None
+
+
+def test_arms_that_have_not_been_started_are_allowed_when_they_are_counted(tmp_path):
+    """A directive's additions are launched a stage at a time.
+
+    An inventory of them therefore names arms with no output at all, and a pass over
+    it would otherwise report failure every time. The count is stated rather than
+    waived: an arm that ran and left nothing readable is a different thing from one
+    that has not run, and only the number tells them apart here.
+    """
+    import subprocess
+
+    # out_dir as well: reading a BERT arm looks for its run directory under --runs,
+    # and the inventory this test stands for carries that column.
+    arms = tmp_path / "added.tsv"
+    arms.write_text(
+        "#! report-tsv 1\n"
+        + HEADER.rstrip("\n") + "\tout_dir\n"
+        + "bert\tmedium\t256\t1.77e-04\t2.0\t450000\tcompounds-medium-b256-lr1p77e4\n"
+        + "bert\tmedium\t512\t2.50e-04\t2.0\t225000\tcompounds-medium-b512-lr2p5e4\n",
+        encoding="utf-8")
+    runs = tmp_path / "runs"
+    runs.mkdir()
+    logs = tmp_path / "logs"
+    logs.mkdir()
+
+    def run(*extra):
+        return subprocess.run(
+            [sys.executable, str(ROOT / "scripts" / "compounds_batch_sweep_curves.py"),
+             "--arms", str(arms), "--arch", "bert", "--runs", str(runs),
+             "--logs", str(logs),
+             "--curves-out", str(tmp_path / "rt1-c.tsv"),
+             "--summary-out", str(tmp_path / "rt1-s.tsv"), *extra],
+            capture_output=True, text=True, cwd=str(ROOT))
+
+    unstated = run()
+    assert unstated.returncode == 1, unstated.stdout + unstated.stderr
+    assert "expected 0" in unstated.stdout
+
+    stated = run("--expect-missing", "2")
+    assert stated.returncode == 0, stated.stdout + stated.stderr
+    assert "as expected" in stated.stdout
+
+    wrong = run("--expect-missing", "1")
+    assert wrong.returncode == 1, wrong.stdout + wrong.stderr
+    assert "expected 1" in wrong.stdout
