@@ -60,8 +60,14 @@ echo "-- ruff rc=${rrc}"
 
 echo
 echo "########## 3. the dry run, from the run tree ##########"
-( cd "${TREE}" && DRY=1 ARCH=bert ARMS="${ARMS}" \
-  ${SIZES:+ONLY_SIZES="${SIZES}"} ${BATCHES:+ONLY_BATCHES="${BATCHES}"} ONLY_STAGES="${STAGE}" \
+# The optional filters are built as arguments to env rather than written in front of
+# the command: a NAME=VALUE that arrives by expansion is not read as an assignment, and
+# ONLY_SIZES=medium was run as a command instead (job 419627).
+filters=()
+[ -n "${SIZES}" ] && filters+=(ONLY_SIZES="${SIZES}")
+[ -n "${BATCHES}" ] && filters+=(ONLY_BATCHES="${BATCHES}")
+( cd "${TREE}" && env DRY=1 ARCH=bert ARMS="${ARMS}" \
+  ${filters[@]+"${filters[@]}"} ONLY_STAGES="${STAGE}" \
   LEARNING_SOURCE_DIR=/data1/rkp00024/matsubara/MolCrawl/learning_source_20260805_compounds_packed \
   MODEL_OUTPUT_ROOT=/data1/rkp00024/matsubara/MolCrawl/learning_source_compounds_runs \
   SUBMIT_RECORD=/dev/null workflows/submit-compounds-batch-sweep.sh )

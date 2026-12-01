@@ -102,3 +102,44 @@ def test_a_collapse_stop_is_found_in_either_log_tree(tmp_path):
     # the grid's tree alone cannot see it, which is the reading this change replaces
     assert collapse_stop(grid, arm()) is None
     assert collapse_stop([grid], arm()) is None
+
+
+def test_arms_that_have_not_been_started_are_allowed_when_they_are_counted(tmp_path):
+    """A directive's additions are launched a stage at a time.
+
+    An inventory of them therefore names arms with no output at all, and a pass over
+    it would otherwise report failure every time. The count is stated rather than
+    waived: an arm that ran and left nothing readable is a different thing from one
+    that has not run, and only the number tells them apart here.
+    """
+    import subprocess
+
+    arms = inventory(tmp_path, "added.tsv", [
+        ("bert", "medium", "256", "1.77e-04", "2.0", "450000"),
+        ("bert", "medium", "512", "2.50e-04", "2.0", "225000"),
+    ])
+    runs = tmp_path / "runs"
+    runs.mkdir()
+    logs = tmp_path / "logs"
+    logs.mkdir()
+
+    def run(*extra):
+        return subprocess.run(
+            [sys.executable, str(ROOT / "scripts" / "compounds_batch_sweep_curves.py"),
+             "--arms", str(arms), "--arch", "bert", "--runs", str(runs),
+             "--logs", str(logs),
+             "--curves-out", str(tmp_path / "c.tsv"),
+             "--summary-out", str(tmp_path / "s.tsv"), *extra],
+            capture_output=True, text=True, cwd=str(ROOT))
+
+    unstated = run()
+    assert unstated.returncode == 1, unstated.stdout + unstated.stderr
+    assert "expected 0" in unstated.stdout
+
+    stated = run("--expect-missing", "2")
+    assert stated.returncode == 0, stated.stdout + stated.stderr
+    assert "as expected" in stated.stdout
+
+    wrong = run("--expect-missing", "1")
+    assert wrong.returncode == 1, wrong.stdout + wrong.stderr
+    assert "expected 1" in wrong.stdout

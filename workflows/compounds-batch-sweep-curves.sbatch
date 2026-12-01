@@ -15,6 +15,11 @@
 #          [SPREAD_OUT=<...>/rt1-...tsv] \
 #          workflows/compounds-batch-sweep-curves.sbatch
 #
+# EXPECT_MISSING is how many arms of the inventory have not been started. A directive's
+# additions are launched a stage at a time, so an inventory of them names arms with no
+# output; the pass still fails when the count differs, because an arm that ran and left
+# nothing readable is a different thing from one that has not run.
+#
 # SPREAD_OUT, when set, also writes the table read at equal fractions of the budget.
 # That table takes the curve and the summary this job has just written, so it belongs
 # here rather than in a second job someone has to remember to run: it was regenerated
@@ -102,6 +107,7 @@ done
 echo "########## 1. the curves and the per-arm summary ##########"
 "${PYTHON}" scripts/compounds_batch_sweep_curves.py \
     --arms ${ARMS} "${READ_FROM[@]}" --arch "${ARCH}" \
+    --expect-missing "${EXPECT_MISSING:-0}" \
     --curves-out "${CURVES_OUT}" --summary-out "${SUMMARY_OUT}"
 rc=$?
 echo "-- curves rc=${rc}"
