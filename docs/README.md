@@ -80,3 +80,7 @@ in time, so what it says is current.
 
 - [Adopted Checkpoints – genome BERT](11-decisions/GENOME_ADOPTED_CHECKPOINTS_BERT.md)
 - [Adopted Checkpoints – genome GPT-2](11-decisions/GENOME_ADOPTED_CHECKPOINTS_GPT2.md)
+
+## 12 – Development
+
+- [Coding Conventions](12-development/CODING_CONVENTIONS.md)

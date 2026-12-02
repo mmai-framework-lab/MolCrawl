@@ -14,6 +14,8 @@ MolCrawl is a pipeline framework to construct biological multimodal foundational
 
 For comprehensive documentation including environment setup details, dataset guides, training configuration, evaluation procedures, experiment tracking, and more, see the **[Documentation Index](docs/README.md)**.
 
+Before contributing code, read the **[Coding Conventions](docs/12-development/CODING_CONVENTIONS.md)**.
+
 ---
 
 ## Pre-trained Models
