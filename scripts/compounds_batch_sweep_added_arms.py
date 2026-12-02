@@ -76,6 +76,30 @@ UP_MULTIPLIERS = {2: (1.4, 2.0, 2.8), 3: (2.0, 2.8, 4.0)}
 #: separately once the 11 running arms finish.
 SIZES_HELD_BACK = {"xl": "still running; best rate not decided"}
 
+#: The 2026-12-02 directive. It is the continuation the 11-27b directive deferred:
+#: xl was held back there because its arms were still running, and all twelve reached
+#: the budget on 2026-12-01. Three of its cells have their best at the highest rate
+#: they swept, so each takes one rate above it. The directive gives one more step
+#: (multiplier 2.0) only to a cell whose 1.4 turns out best, so two stages are derived
+#: and no third.
+XL_DIRECTIVE = "2026-12-02"
+XL_SIZES = ("xl",)
+XL_MAX_STAGES = 2
+#: §1's printed rates, which are the stage-1 rates. The directive prints no rate for
+#: stage 2, so only these are compared.
+XL_EXPECTED_STAGE1_LR = {
+    ("xl", 256): "1.99e-5",
+    ("xl", 512): "2.81e-5",
+    ("xl", 1024): "3.98e-5",
+}
+#: §1: b2048 and b4096 are not extended, their best being neither the highest nor the
+#: lowest rate of what they swept.
+XL_EXPECTED_DIRECTION = {
+    ("xl", 256): "up", ("xl", 512): "up", ("xl", 1024): "up",
+    ("xl", 2048): "none", ("xl", 4096): "none",
+}
+XL_EXPECTED_ARMS = 6
+
 #: 2026-11-27 judgment §3, as the 11-27b directive settles it (option a): the threshold
 #: moves to the [MASK]-position unigram loss, written to the four figures the directive
 #: prints. The measurement is 2.4732663515556292
@@ -186,12 +210,20 @@ def multipliers_for(cell, direction: str):
     return ()
 
 
-def added_arms(cells):
-    """One row per added arm, in the order the cells are listed."""
+def added_arms(cells, only_sizes=None, max_stages=None):
+    """One row per added arm, in the order the cells are listed.
+
+    ``only_sizes`` restricts the output to those sizes and lifts the hold-back on
+    them: a size is held back until its arms have a settled best, and naming it is
+    how a later directive says that they do. ``max_stages`` keeps the first n
+    multipliers of each cell, for a directive that asks for fewer than three.
+    """
     rows = []
     for cell in cells:
         size, batch = cell["size"], int(cell["batch"])
-        if size in SIZES_HELD_BACK:
+        if only_sizes is not None and size not in only_sizes:
+            continue
+        if size in SIZES_HELD_BACK and (only_sizes is None or size not in only_sizes):
             continue
         direction = direction_of(cell)
         if direction == "none":
@@ -200,7 +232,10 @@ def added_arms(cells):
         # The shape the grid runs on; the check below proves it is the same one the
         # cell's existing arms were derived with.
         micro, accum, world = accumulation(ARCH, size, batch, "micro-order")
-        for stage, multiplier in enumerate(multipliers_for(cell, direction), start=1):
+        chosen = multipliers_for(cell, direction)
+        if max_stages is not None:
+            chosen = chosen[:max_stages]
+        for stage, multiplier in enumerate(chosen, start=1):
             lr = scaled_rate(ARCH, size, batch, multiplier)
             slug = lr_slug(lr)
             stem = f"{ARCH}_{size}_b{batch}_lr{slug}"
@@ -229,6 +264,31 @@ def added_arms(cells):
                 "stage": stage,
             })
     return rows
+
+
+def check_against_cell(rows, existing) -> int:
+    """Everything an added arm does not change is its cell's existing arm."""
+    problems = 0
+    for row in rows:
+        siblings = [r for r in existing if r["arch"] == ARCH
+                    and r["size"] == row["size"]
+                    and int(r["batch"]) == int(row["batch"])]
+        if not siblings:
+            problems += 1
+            print(f"  ** {row['size']} b{row['batch']}: no existing arm to copy from")
+            continue
+        for column in SHARED_WITH_CELL:
+            want = {str(r[column]) for r in siblings}
+            if len(want) != 1:
+                problems += 1
+                print(f"  ** {row['size']} b{row['batch']}: existing arms disagree on "
+                      f"{column}: {sorted(want)}")
+                continue
+            if str(row[column]) != want.pop():
+                problems += 1
+                print(f"  ** {row['size']} b{row['batch']} {row['lr']}: {column}="
+                      f"{row[column]} against the cell's existing arms")
+    return problems
 
 
 def check(rows, cells, existing) -> int:
@@ -311,25 +371,62 @@ def check(rows, cells, existing) -> int:
             print(f"  ** grace at batch {batch}: {got} against directive {want}")
 
     # Everything else is the cell's existing arm.
-    for row in rows:
-        siblings = [r for r in existing if r["arch"] == ARCH
-                    and r["size"] == row["size"]
-                    and int(r["batch"]) == int(row["batch"])]
-        if not siblings:
-            problems += 1
-            print(f"  ** {row['size']} b{row['batch']}: no existing arm to copy from")
+    problems += check_against_cell(rows, existing)
+    return problems
+
+
+def check_xl(rows, cells, existing) -> int:
+    """Compare the 2026-12-02 derivation against that directive's §1.
+
+    It is a separate function rather than a branch inside check(): the two directives
+    print different things. The 11-27b one prints all three rates of each cell; this
+    one prints the first of two and says the second is added only if the first wins,
+    so there is nothing to compare the second against.
+    """
+    problems = 0
+
+    if len(rows) != XL_EXPECTED_ARMS:
+        problems += 1
+        print(f"  ** {len(rows)} arms against directive {XL_EXPECTED_ARMS}")
+
+    for cell in cells:
+        if cell["size"] not in XL_SIZES:
             continue
-        for column in SHARED_WITH_CELL:
-            want = {str(r[column]) for r in siblings}
-            if len(want) != 1:
-                problems += 1
-                print(f"  ** {row['size']} b{row['batch']}: existing arms disagree on "
-                      f"{column}: {sorted(want)}")
-                continue
-            if str(row[column]) != want.pop():
-                problems += 1
-                print(f"  ** {row['size']} b{row['batch']} {row['lr']}: {column}="
-                      f"{row[column]} against the cell's existing arms")
+        key = (cell["size"], int(cell["batch"]))
+        got = direction_of(cell)
+        want = XL_EXPECTED_DIRECTION.get(key)
+        if want is None:
+            problems += 1
+            print(f"  ** {key}: measured {got}, and the directive does not list it")
+        elif got != want:
+            problems += 1
+            print(f"  ** {key}: measured {got} against directive {want}")
+
+    by_cell = {}
+    for row in rows:
+        by_cell.setdefault((row["size"], int(row["batch"])), []).append(row)
+    for key, printed in XL_EXPECTED_STAGE1_LR.items():
+        got = by_cell.get(key, [])
+        if len(got) != XL_MAX_STAGES:
+            problems += 1
+            print(f"  ** {key}: {len(got)} rates against {XL_MAX_STAGES} stages")
+            continue
+        if float(got[0]["lr"]) != float(printed):
+            problems += 1
+            print(f"  ** {key}: stage 1 is {got[0]['lr']} against directive {printed}")
+    for key in by_cell:
+        if key not in XL_EXPECTED_STAGE1_LR:
+            problems += 1
+            print(f"  ** {key}: arms added here, and the directive does not list it")
+
+    ran = {(r["size"], r["batch"], f"{float(r['lr']):.2e}") for r in existing
+           if r["arch"] == ARCH}
+    for row in rows:
+        if (row["size"], str(row["batch"]), row["lr"]) in ran:
+            problems += 1
+            print(f"  ** {row['size']} b{row['batch']} {row['lr']}: already ran")
+
+    problems += check_against_cell(rows, existing)
     return problems
 
 
@@ -338,13 +435,23 @@ def main(argv=None) -> int:
     ap.add_argument("--cells", required=True, help="the measured per-cell table")
     ap.add_argument("--arms", required=True, help="the 68-arm inventory")
     ap.add_argument("--out", required=True, help="the TSV to write")
+    ap.add_argument("--directive", default="2026-11-27b",
+                    choices=["2026-11-27b", XL_DIRECTIVE],
+                    help="which directive's additions to derive. The 11-27b one "
+                         "extends fourteen cells of four sizes and holds xl back; "
+                         "the 12-02 one extends three cells of xl, whose arms have "
+                         "since reached the budget, and asks for two stages not three")
     args = ap.parse_args(argv)
 
     cells = [r for r in read_rows(args.cells)]
     existing = read_rows(args.arms)
-    rows = added_arms(cells)
+    if args.directive == XL_DIRECTIVE:
+        rows = added_arms(cells, only_sizes=XL_SIZES, max_stages=XL_MAX_STAGES)
+    else:
+        rows = added_arms(cells)
 
-    print(f"=== {len(rows)} added arms from {args.cells} ===")
+    print(f"=== {len(rows)} added arms from {args.cells} "
+          f"({args.directive} directive) ===")
     print(f"{'size':<7}{'batch':>6}{'dir':>6}{'stage':>6}{'mult':>7}{'lr':>11}"
           f"{'steps':>9}{'warmup':>8}{'grace':>8}{'threshold':>11}")
     for row in rows:
@@ -357,11 +464,14 @@ def main(argv=None) -> int:
         print(f"stage {stage}: {n} arm(s)")
 
     print("\n=== against the directive's tables and the running arms ===")
-    problems = check(rows, cells, existing)
+    if args.directive == XL_DIRECTIVE:
+        problems = check_xl(rows, cells, existing)
+    else:
+        problems = check(rows, cells, existing)
     print(f"disagreements: {problems}")
 
     write_tsv(check_name(args.out), ADDED_COLUMNS, rows, {
-        "model": "compounds bert batch-size grid, the 2026-11-27b additions",
+        "model": f"compounds bert batch-size grid, the {args.directive} additions",
         "source": f"{args.cells}; {args.arms}",
         "generated": stamp("scripts/compounds_batch_sweep_added_arms.py"),
         "note": (f"lr = the 2,560 arm's rate x sqrt(batch/2560) x the column's "

@@ -11,7 +11,7 @@
 # No GPU: it reads TSVs and writes text. It runs here rather than on the login node
 # because compute on the login node is not allowed here.
 #
-#   sbatch --export=ALL,CELLS=<...>.tsv,ARMS=<...>.tsv,ADDED_OUT=<...>.tsv \
+#   sbatch --export=ALL,CELLS=<...>.tsv,ARMS=<...>.tsv,ADDED_OUT=<...>.tsv[,DIRECTIVE=2026-12-02] \
 #          workflows/compounds-batch-sweep-added-arms.sbatch
 #
 # WRITE_CONFIGS=0 stops before the configs are written, so the derivation and the
@@ -58,7 +58,8 @@ echo "-- pytest rc=${trc}"
 echo
 echo "########## 2. the added arms ##########"
 "${PYTHON}" scripts/compounds_batch_sweep_added_arms.py \
-    --cells "${CELLS}" --arms "${ARMS}" --out "${ADDED_OUT}"
+    --cells "${CELLS}" --arms "${ARMS}" --out "${ADDED_OUT}" \
+    ${DIRECTIVE:+--directive "${DIRECTIVE}"}
 arc=$?
 echo "-- added arms rc=${arc}"
 
@@ -67,7 +68,7 @@ crc=0
 grc=0
 if [ "${WRITE_CONFIGS:-1}" = "1" ] && [ "${arc}" = "0" ]; then
   echo
-  echo "########## 3. the 42 configs ##########"
+  echo "########## 3. the configs of this directive's arms ##########"
   # The 48 running arms are not in this inventory, so nothing of theirs is rewritten.
   "${PYTHON}" scripts/compounds_batch_sweep_configs.py --arms "${ADDED_OUT}"
   wrc=$?
