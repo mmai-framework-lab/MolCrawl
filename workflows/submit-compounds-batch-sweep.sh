@@ -3,7 +3,8 @@
 #
 #   LEARNING_SOURCE_DIR=<input root> MODEL_OUTPUT_ROOT=<output root> \
 #   ARMS=<rt1-...arms.tsv> SUBMIT_RECORD=<record file> [ARCH=gpt2] \
-#   [ONLY_SIZES="medium"] [ONLY_BATCHES="256 512"] [ONLY_STAGES=1] [DRY=1] \
+#   [ONLY_SIZES="medium"] [ONLY_BATCHES="256 512"] [ONLY_STAGES=1] \
+#   [FIRST_SEGMENT_TIME=56:00:00] [DRY=1] \
 #       workflows/submit-compounds-batch-sweep.sh
 #
 # ONLY_STAGES submits just the arms whose inventory row carries one of those values in
@@ -24,6 +25,16 @@
 # cells only, because medium batch 4096 had collapsed at stage 1 and large's three
 # cells were still running their stage 1. Selecting by stage and batch alone would
 # have started five arms the directive did not ask for.
+#
+# FIRST_SEGMENT_TIME replaces the first segment's wall-clock limit. A segment asks for
+# 96 hours, and the scheduler will not start a job that would still be running when a
+# maintenance reservation begins, so arms submitted within four days of one wait for it
+# to pass however free the machine is. On 2026-12-01 four medium arms were held until
+# 2026-12-04 02:00 by a reservation of four hours. A first segment short enough to end
+# before the reservation starts runs now, is cut by its own limit, and the chain
+# continues from TIMEOUT as it always does -- which is what the limit has to be for:
+# the launcher continues only from TIMEOUT, so the shortened segment must end that way
+# and not by finishing. Later segments keep the full 96 hours.
 #
 # ARCH=gpt2 submits one job per arm; ARCH=bert submits a chain of segments per arm,
 # because a BERT arm of this grid outruns the 96-hour limit at three of the four sizes.
@@ -79,6 +90,12 @@ done
 : "${ARMS:?set ARMS to the derived arm inventory TSV}"
 : "${SUBMIT_RECORD:?export SUBMIT_RECORD to the file to append job ids to}"
 ARCH="${ARCH:-gpt2}"
+FIRST_SEGMENT_TIME="${FIRST_SEGMENT_TIME:-}"
+case "${FIRST_SEGMENT_TIME}" in
+  ""|[0-9]*:[0-9][0-9]:[0-9][0-9]|[0-9]*-[0-9]*:[0-9][0-9]:[0-9][0-9]) ;;
+  *) echo "FIRST_SEGMENT_TIME must be HH:MM:SS or D-HH:MM:SS, got ${FIRST_SEGMENT_TIME}" >&2
+     exit 1 ;;
+esac
 DRY="${DRY:-0}"
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -151,14 +168,18 @@ while read -r size batch slug cfg; do
   for seg in $(seq 1 "${segments}"); do
     name="mc-cmp-bert-${size}-b${batch}-lr${slug}-s${seg}"
     dep=(); [ -n "${prev}" ] && dep=(--dependency="afterany:${prev}")
-    args=(--job-name="${name}" "${dep[@]}"
+    limit=()
+    if [ "${seg}" = "1" ] && [ -n "${FIRST_SEGMENT_TIME}" ]; then
+      limit=(--time="${FIRST_SEGMENT_TIME}")
+    fi
+    args=(--job-name="${name}" "${dep[@]}" "${limit[@]}"
           --export=ALL,MODALITY=compounds,CONFIG="${cfg}",SEGMENT="${seg}",LEARNING_SOURCE_DIR="${LEARNING_SOURCE_DIR}",MODEL_OUTPUT_ROOT="${MODEL_OUTPUT_ROOT}"
           workflows/bert-grid.sbatch)
     # The recorder belongs on the last segment: afternotok fires on TIMEOUT, which is
     # how every segment but the last is meant to end.
     if [ "${seg}" = "${segments}" ]; then watch=1; else watch=0; fi
     if [ "${DRY}" = "1" ]; then
-      echo "would submit ${name}  <- ${cfg}  segment ${seg}/${segments}${prev:+ after ${prev}}$([ "${watch}" = 1 ] && echo '  [recorder]')"
+      echo "would submit ${name}  <- ${cfg}  segment ${seg}/${segments}${prev:+ after ${prev}}${limit[0]:+  ${limit[0]}}$([ "${watch}" = 1 ] && echo '  [recorder]')"
       prev="<${name}>"
     else
       jid=$(SUBMIT_RECORD="${SUBMIT_RECORD}" WATCH="${watch}" \

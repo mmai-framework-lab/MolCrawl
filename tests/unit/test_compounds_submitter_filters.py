@@ -122,3 +122,45 @@ def test_a_near_miss_of_the_dry_run_flag_stops_the_script(inventory, tmp_path, n
 def test_the_dry_run_guard_does_not_fire_on_the_real_flag(inventory, tmp_path):
     done = run(inventory, tmp_path, {"ONLY_SIZES": "medium", "ONLY_STAGES": "2"})
     assert "reads only DRY" not in done.stderr
+
+
+def test_a_shortened_limit_lands_on_the_first_segment_only(inventory, tmp_path):
+    """Only the segment that has to start before a reservation carries the short limit.
+
+    A segment asks for 96 hours, and the scheduler will not start a job that would
+    still be running when a maintenance reservation begins. On 2026-12-01 four medium
+    arms were held for two and a half days by a reservation of four hours. A first
+    segment short enough to end before it runs now and is cut by its own limit; the
+    chain continues from TIMEOUT, which is the only ending it continues from.
+    """
+    done = run(
+        inventory,
+        tmp_path,
+        {"ONLY_SIZES": "medium", "ONLY_BATCHES": "256", "ONLY_STAGES": "2",
+         "FIRST_SEGMENT_TIME": "56:00:00"},
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
+    lines = [ln for ln in done.stdout.splitlines() if ln.startswith("would submit ")]
+    assert lines, done.stdout
+    assert "--time=56:00:00" in lines[0], lines[0]
+    assert all("--time=" not in ln for ln in lines[1:]), lines
+
+
+def test_without_the_option_no_segment_carries_a_limit(inventory, tmp_path):
+    done = run(inventory, tmp_path, {"ONLY_SIZES": "medium", "ONLY_STAGES": "2"})
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "--time=" not in done.stdout
+
+
+@pytest.mark.parametrize("value", ["56h", "56:00", "two days", "-56:00:00"])
+def test_a_limit_slurm_would_not_read_is_refused(inventory, tmp_path, value):
+    """A malformed limit must stop the script, not reach sbatch as a rejected argument
+    after some of the chain has already been queued."""
+    done = run(
+        inventory,
+        tmp_path,
+        {"ONLY_SIZES": "medium", "ONLY_STAGES": "2", "FIRST_SEGMENT_TIME": value},
+    )
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert "FIRST_SEGMENT_TIME" in done.stderr
+    assert "would submit" not in done.stdout
