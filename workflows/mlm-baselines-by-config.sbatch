@@ -46,6 +46,14 @@ export PYTHONPATH="${REPO}:${PYTHONPATH:-}"
 export LD_LIBRARY_PATH="${PYROOT}/miniconda/lib:${LD_LIBRARY_PATH:-}"
 export PYTHONUNBUFFERED=1
 export OMP_NUM_THREADS="${SLURM_CPUS_PER_TASK:-8}"
+export HF_HUB_OFFLINE=1 HF_DATASETS_OFFLINE=1 TOKENIZERS_PARALLELISM=false
+# molecule_nat_lang builds a GPT-2 tokenizer, and without this it reaches for
+# huggingface.co, which the compute nodes cannot see: on 2026-11-30 three jobs
+# died at the config import before reading a single row. Every other molnl job
+# script exports this; this one did not, and the molnl baselines had only ever
+# been run with it passed by hand in the per-entry environment.
+export GPT2_TOKENIZER_DIR="${GPT2_TOKENIZER_DIR:-${PYROOT}/assets/tokenizers/gpt2}"
+[ -d "${GPT2_TOKENIZER_DIR}" ] || echo "GPT2_TOKENIZER_DIR=${GPT2_TOKENIZER_DIR} is not a directory; a molecule_nat_lang config will fail to build its tokenizer" >&2
 cd "${REPO}"; mkdir -p workflows/slurm-logs "${BASELINE_OUT_DIR}"
 
 echo "=== mlm baselines on ${SLURMD_NODENAME:-$(hostname)} @ $(date -Is) ==="
