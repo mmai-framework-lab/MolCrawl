@@ -16,6 +16,11 @@ For comprehensive documentation including environment setup details, dataset gui
 
 Before contributing code, read the **[Coding Conventions](docs/12-development/CODING_CONVENTIONS.md)**.
 
+Which pretraining config was launched on which day, and what each one is: the
+**[Pretraining config index](molcrawl/tasks/pretrain/configs/README.md)**, generated from
+Slurm accounting and the jobs' logs by `scripts/pretrain_config_index.py`
+(`workflows/pretrain-config-index.sbatch`).
+
 ---
 
 ## Pre-trained Models
