@@ -17,7 +17,8 @@ docstring, so the index says what the file says about itself and nothing more.
 
 Output:
 
-- ``--out``: the Markdown index (``molcrawl/tasks/pretrain/configs/README.md``). It holds
+- ``--out`` / ``--out-ja``: the Markdown index (``molcrawl/tasks/pretrain/configs/README.md``)
+  and its Japanese version (``README.ja.md``), written from the same data in one run. It holds
   dates, job counts and GPU-hours only -- no paths, user or account names.
 - ``--jobs-tsv`` (optional): one row per job x config, with job IDs and names, for
   tracing a row of the index back to its jobs. Write it outside the checkout.
@@ -141,19 +142,159 @@ def jst(epoch: int) -> dt.datetime:
     return dt.datetime.fromtimestamp(epoch, JST)
 
 
-def fmt_dates(dates: list[dt.date]) -> str:
+def fmt_dates(dates: list[dt.date], days_fmt: str = "{n} days") -> str:
     days = sorted(set(dates))
     if not days:
         return ""
     if len(days) <= 3:
         return ", ".join(d.isoformat() for d in days)
-    return f"{days[0].isoformat()} … {days[-1].isoformat()} ({len(days)} days)"
+    return f"{days[0].isoformat()} … {days[-1].isoformat()} ({days_fmt.format(n=len(days))})"
+
+
+TEXT = {
+    "en": {
+        "lang_link": "[日本語](README.ja.md)",
+        "title": "Pretraining config index",
+        "intro": [
+            "Which config under this directory was launched on which day, and what it is.",
+            "",
+            "**Generated** by `scripts/pretrain_config_index.py` (run through",
+            "`workflows/pretrain-config-index.sbatch`); do not edit by hand -- rerun it.",
+            "",
+            "How each column is obtained:",
+            "",
+            "- **Description**: the first line of the config's own header comment or docstring.",
+            "- **Added**: the date the file first appeared in git history (a renamed file counts from its rename).",
+            "- **Launched on**: the Slurm submit dates (JST) of the jobs that loaded the config. A job counts",
+            "  when its stdout log has the entry point's `Overriding config with <config>` (or the grid",
+            "  scripts' `config: <config>`) line; when the log no longer exists, the config path in the",
+            "  job's submit line is used instead. Resubmitted segments of one run each count, so one run",
+            "  can span several dates. Four dates or more are written as first … last (number of days).",
+            "- **Jobs**: training jobs that ran / training jobs submitted (a job cancelled while pending did not run).",
+            "- **GPU-h**: elapsed time x allocated GPUs, summed over the training jobs.",
+            "- **Other uses**: jobs that loaded the config without training on it -- re-evaluation, loss floors",
+            "  and baselines, audits, formatting passes. They are not counted in the three columns before it.",
+            "",
+            "One row is one file, not one run. Runs that share a config and differ only by what the job",
+            "script passes on top of it (genome's species subsets and seeds, for example) are counted",
+            "together in that row; the job names in the per-job TSV tell them apart.",
+        ],
+        "covered": "Accounting covered: jobs submitted {a} to {b} by the account that ran this project's production. "
+        "Runs launched from other accounts or before that period are not here; a config with an empty "
+        "**Launched on** has no job in that record, which does not prove it was never run.",
+        "snapshot": "Snapshot: {d}. Training jobs matched: {log} from the log, {sub} from the submit line only; {oth} other jobs.",
+        "summary": "Summary",
+        "summary_head": "| Modality | Configs | Trained on | No training job in the record | GPU-h |",
+        "order": "Ordered by first launch; configs with no training job in the record come last.",
+        "table_head": "| Config | Description | Added | Launched on | Jobs | GPU-h | Other uses |",
+        "gone": "Launched configs no longer in the tree",
+        "gone_note": "Loaded by a job in the record but since renamed or removed.",
+        "gone_head": "| Config | Launched on | Jobs | GPU-h |",
+        "days": "{n} days",
+    },
+    "ja": {
+        "lang_link": "[English](README.md)",
+        "title": "事前学習 config の索引",
+        "intro": [
+            "このディレクトリの config を、いつ投入したか・何の config か の一覧。",
+            "",
+            "`scripts/pretrain_config_index.py` が書き出したもの(`workflows/pretrain-config-index.sbatch` 経由で実行)。",
+            "手で編集せず、作り直す。英語版 [README.md](README.md) と同じ実行で同時に書き出す。",
+            "",
+            "各列の出どころ:",
+            "",
+            "- **説明**: config 自身の先頭のコメントまたは docstring の 1 行目(原文のまま英語)。",
+            "- **追加日**: そのファイルが git の履歴に初めて現れた日(改名したファイルは改名した日)。",
+            "- **投入日**: その config を読み込んだジョブの Slurm 投入日(日本時間)。ジョブの stdout ログに",
+            "  エントリポイントの `Overriding config with <config>` 行(格子スクリプトでは `config: <config>` 行)が",
+            "  あれば数える。ログが残っていないジョブは、投入コマンドに書かれた config パスで代える。",
+            "  1 本の run を区間に分けて投入し直した場合はその区間ごとに数えるので、1 本の run が複数の日にまたがる。",
+            "  4 日以上にまたがるものは「最初の日 … 最後の日(日数)」と書く。",
+            "- **ジョブ数**: 走った学習ジョブ数 / 投入した学習ジョブ数(待機中に取り消したジョブは走っていない)。",
+            "- **GPU-h**: 学習ジョブの経過時間 × 割り当て GPU 数 の合計。",
+            "- **他の用途**: config を読み込んだが学習はしていないジョブの数(再評価、損失の床・基準値の計測、",
+            "  監査、整形)。左の 3 列には含めない。",
+            "",
+            "1 行は 1 ファイルであり、1 本の run ではない。同じ config を使い、ジョブスクリプトが上から渡す値",
+            "(genome の生物種 subset や seed など)だけが違う run は、同じ行にまとめて数える。",
+            "run ごとの内訳はジョブ単位の TSV のジョブ名で見分ける。",
+        ],
+        "covered": "対象の記録: 本プロジェクトの本番を走らせたアカウントが {a} から {b} までに投入したジョブ。"
+        "他のアカウントから投入した run と、この期間より前の run は含まない。"
+        "**投入日** が空欄の config はこの記録にジョブが無いだけで、一度も走っていないことの証明ではない。",
+        "snapshot": "作成日: {d}。学習ジョブの判定元: ログ {log} 本、投入コマンドのみ {sub} 本。学習以外のジョブ {oth} 本。",
+        "summary": "概要",
+        "summary_head": "| モダリティ | config 数 | 学習の記録あり | 学習の記録なし | GPU-h |",
+        "order": "最初の投入日の順。学習の記録が無い config は末尾。",
+        "table_head": "| config | 説明 | 追加日 | 投入日 | ジョブ数 | GPU-h | 他の用途 |",
+        "gone": "改名・削除された config",
+        "gone_note": "記録上は学習ジョブが読み込んだが、その後に改名または削除されて今のツリーに無い config。",
+        "gone_head": "| config | 投入日 | ジョブ数 | GPU-h |",
+        "days": "{n} 日",
+    },
+}
+
+
+def render(t: dict, tree, per, other, added, sources, period, gone) -> str:
+    lines = [f"# {t['title']}", "", t["lang_link"], "", *t["intro"], ""]
+    if period:
+        lines += [
+            t["covered"].format(a=period[0].isoformat(), b=period[1].isoformat()),
+            "",
+            t["snapshot"].format(
+                d=dt.datetime.now(JST).strftime("%Y-%m-%d"),
+                log=sources["log"],
+                sub=sources["submit_line"],
+                oth=sources["other"],
+            ),
+            "",
+        ]
+
+    lines += [f"## {t['summary']}", "", t["summary_head"], "|---|---:|---:|---:|---:|"]
+    for m in MODALITIES:
+        keys = [k for k in tree if k[0] == m]
+        launched = [k for k in keys if per.get(k)]
+        gh = sum(r["gpu_h"] for k in keys for r in per.get(k, []))
+        lines.append(f"| [{m}](#{m}) | {len(keys)} | {len(launched)} | {len(keys) - len(launched)} | {gh:,.0f} |")
+    lines.append("")
+
+    def order(k):
+        rows = per.get(k)
+        first = min(r["submit"] for r in rows) if rows else dt.datetime.max.replace(tzinfo=JST)
+        return (not rows, first, k[1])
+
+    for m in MODALITIES:
+        keys = [k for k in tree if k[0] == m]
+        lines += [f"## {m}", "", t["order"], "", t["table_head"], "|---|---|---|---|---:|---:|---:|"]
+        for k in sorted(keys, key=order):
+            rows = per.get(k, [])
+            rel = f"{m}/{k[1]}"
+            desc = describe(tree[k]).replace("|", "\\|")
+            jobs_col = f"{sum(r['ran'] for r in rows)} / {len(rows)}" if rows else ""
+            gh_col = f"{sum(r['gpu_h'] for r in rows):,.1f}" if rows else ""
+            lines.append(
+                f"| [`{k[1]}`]({rel}) | {desc} | {added.get(f'{CONFIG_DIR_REL}/{rel}', '')} | "
+                f"{fmt_dates([r['submit'].date() for r in rows], t['days'])} | {jobs_col} | {gh_col} | {other.get(k, '') or ''} |"
+            )
+        lines.append("")
+
+    if gone:
+        lines += [f"## {t['gone']}", "", t["gone_note"], "", t["gone_head"], "|---|---|---:|---:|"]
+        for k in gone:
+            rows = per[k]
+            lines.append(
+                f"| `{k[0]}/{k[1]}` | {fmt_dates([r['submit'].date() for r in rows], t['days'])} | "
+                f"{sum(r['ran'] for r in rows)} / {len(rows)} | {sum(r['gpu_h'] for r in rows):,.1f} |"
+            )
+        lines.append("")
+    return "\n".join(lines)
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--sacct-json", required=True, help="output of sacct -X --json over the period to index")
     ap.add_argument("--out", default=str(REPO_ROOT / CONFIG_DIR_REL / "README.md"))
+    ap.add_argument("--out-ja", default=str(REPO_ROOT / CONFIG_DIR_REL / "README.ja.md"), help="Japanese version; '' to skip")
     ap.add_argument("--jobs-tsv", default="", help="per-job rows; write outside the checkout")
     args = ap.parse_args()
 
@@ -200,106 +341,14 @@ def main() -> None:
             )
     dates_of_jobs = [jst(int(j["time"]["submission"])).date() for j in jobs]
     period = (min(dates_of_jobs), max(dates_of_jobs)) if dates_of_jobs else None
-
-    lines = [
-        "# Pretraining config index",
-        "",
-        "Which config under this directory was launched on which day, and what it is.",
-        "",
-        "**Generated** by `scripts/pretrain_config_index.py` (run through",
-        "`workflows/pretrain-config-index.sbatch`); do not edit by hand -- rerun it.",
-        "",
-        "How each column is obtained:",
-        "",
-        "- **Description**: the first line of the config's own header comment or docstring.",
-        "- **Added**: the date the file first appeared in git history (a renamed file counts from its rename).",
-        "- **Launched on**: the Slurm submit dates (JST) of the jobs that loaded the config. A job counts",
-        "  when its stdout log has the entry point's `Overriding config with <config>` (or the grid",
-        "  scripts' `config: <config>`) line; when the log no longer exists, the config path in the",
-        "  job's submit line is used instead. Resubmitted segments of one run each count, so one run",
-        "  can span several dates.",
-        "- **Jobs**: training jobs that ran / training jobs submitted (a job cancelled while pending did not run).",
-        "- **GPU-h**: elapsed time x allocated GPUs, summed over the training jobs.",
-        "- **Other uses**: jobs that loaded the config without training on it -- re-evaluation, loss floors",
-        "  and baselines, audits, formatting passes. They are not counted in the three columns before it.",
-        "",
-        "One row is one file, not one run. Runs that share a config and differ only by what the job",
-        "script passes on top of it (genome's species subsets and seeds, for example) are counted",
-        "together in that row; the job names in the per-job TSV tell them apart.",
-        "",
-    ]
-    if period:
-        lines += [
-            f"Accounting covered: jobs submitted {period[0].isoformat()} to {period[1].isoformat()} by the account that "
-            "ran this project's production. Runs launched from other accounts or before that period are not here; "
-            "a config with an empty **Launched on** has no job in that record, which does not prove it was never run.",
-            "",
-            f"Snapshot: {dt.datetime.now(JST).strftime('%Y-%m-%d')}. "
-            f"Training jobs matched: {sources['log']} from the log, {sources['submit_line']} from the submit line only; "
-            f"{sources['other']} other jobs.",
-            "",
-        ]
-
-    lines += [
-        "## Summary",
-        "",
-        "| Modality | Configs | Trained on | No training job in the record | GPU-h |",
-        "|---|---:|---:|---:|---:|",
-    ]
-    for m in MODALITIES:
-        keys = [k for k in tree if k[0] == m]
-        launched = [k for k in keys if per.get(k)]
-        gh = sum(r["gpu_h"] for k in keys for r in per.get(k, []))
-        lines.append(f"| [{m}](#{m}) | {len(keys)} | {len(launched)} | {len(keys) - len(launched)} | {gh:,.0f} |")
-    lines.append("")
-
-    for m in MODALITIES:
-        keys = [k for k in tree if k[0] == m]
-
-        def order(k):
-            rows = per.get(k)
-            first = min(r["submit"] for r in rows) if rows else dt.datetime.max.replace(tzinfo=JST)
-            return (rows is None, first, k[1])
-
-        lines += [f"## {m}", "", "Ordered by first launch; configs with no training job in the record come last.", ""]
-        lines += [
-            "| Config | Description | Added | Launched on | Jobs | GPU-h | Other uses |",
-            "|---|---|---|---|---:|---:|---:|",
-        ]
-        for k in sorted(keys, key=order):
-            rows = per.get(k, [])
-            rel = f"{m}/{k[1]}"
-            desc = describe(tree[k]).replace("|", "\\|")
-            ran = sum(r["ran"] for r in rows)
-            gh = sum(r["gpu_h"] for r in rows)
-            jobs_col = f"{ran} / {len(rows)}" if rows else ""
-            gh_col = f"{gh:,.1f}" if rows else ""
-            lines.append(
-                f"| [`{k[1]}`]({rel}) | {desc} | {added.get(f'{CONFIG_DIR_REL}/{rel}', '')} | "
-                f"{fmt_dates([r['submit'].date() for r in rows])} | {jobs_col} | {gh_col} | {other.get(k, '') or ''} |"
-            )
-        lines.append("")
-
     gone = sorted(k for k in per if per[k] and k not in tree)
-    if gone:
-        lines += [
-            "## Launched configs no longer in the tree",
-            "",
-            "Loaded by a job in the record but since renamed or removed.",
-            "",
-            "| Config | Launched on | Jobs | GPU-h |",
-            "|---|---|---:|---:|",
-        ]
-        for k in gone:
-            rows = per[k]
-            lines.append(
-                f"| `{k[0]}/{k[1]}` | {fmt_dates([r['submit'].date() for r in rows])} | "
-                f"{sum(r['ran'] for r in rows)} / {len(rows)} | {sum(r['gpu_h'] for r in rows):,.1f} |"
-            )
-        lines.append("")
-
-    Path(args.out).write_text("\n".join(lines), encoding="utf-8")
-    print(f"wrote {args.out}: {len(tree)} configs, {sum(1 for k in tree if per.get(k))} launched, {len(gone)} gone")
+    for lang, out in (("en", args.out), ("ja", args.out_ja)):
+        if not out:
+            continue
+        text = render(TEXT[lang], tree, per, other, added, sources, period, gone)
+        Path(out).write_text(text, encoding="utf-8")
+        print(f"wrote {out}")
+    print(f"{len(tree)} configs, {sum(1 for k in tree if per.get(k))} trained on, {len(gone)} gone")
 
     if args.jobs_tsv:
         with open(args.jobs_tsv, "w", encoding="utf-8") as f:

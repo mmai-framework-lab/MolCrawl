@@ -1,5 +1,7 @@
 # Pretraining config index
 
+[日本語](README.ja.md)
+
 Which config under this directory was launched on which day, and what it is.
 
 **Generated** by `scripts/pretrain_config_index.py` (run through
@@ -13,7 +15,7 @@ How each column is obtained:
   when its stdout log has the entry point's `Overriding config with <config>` (or the grid
   scripts' `config: <config>`) line; when the log no longer exists, the config path in the
   job's submit line is used instead. Resubmitted segments of one run each count, so one run
-  can span several dates.
+  can span several dates. Four dates or more are written as first … last (number of days).
 - **Jobs**: training jobs that ran / training jobs submitted (a job cancelled while pending did not run).
 - **GPU-h**: elapsed time x allocated GPUs, summed over the training jobs.
 - **Other uses**: jobs that loaded the config without training on it -- re-evaluation, loss floors
@@ -31,11 +33,11 @@ Snapshot: 2026-12-03. Training jobs matched: 1201 from the log, 816 from the sub
 
 | Modality | Configs | Trained on | No training job in the record | GPU-h |
 |---|---:|---:|---:|---:|
-| [compounds](#compounds) | 187 | 132 | 55 | 29,194 |
+| [compounds](#compounds) | 187 | 132 | 55 | 29,199 |
 | [genome_sequence](#genome_sequence) | 25 | 2 | 23 | 11,726 |
 | [molecule_nat_lang](#molecule_nat_lang) | 242 | 211 | 31 | 26,761 |
 | [protein_sequence](#protein_sequence) | 136 | 117 | 19 | 37,243 |
-| [rna](#rna) | 166 | 151 | 15 | 96,565 |
+| [rna](#rna) | 166 | 151 | 15 | 96,569 |
 
 ## compounds
 
@@ -168,13 +170,13 @@ Ordered by first launch; configs with no training job in the record come last.
 | [`bert_small_b4096_lr6p32e4.py`](compounds/bert_small_b4096_lr6p32e4.py) | compounds BERT small — batch 4096, lr 6.32e-04 | 2026-11-27 | 2026-11-27 | 2 / 2 | 112.7 |  |
 | [`bert_small_b512_lr2p24e4.py`](compounds/bert_small_b512_lr2p24e4.py) | compounds BERT small — batch 512, lr 2.24e-04 | 2026-11-27 | 2026-11-27 | 2 / 2 | 115.5 |  |
 | [`bert_large_b4096_lr3p79e4.py`](compounds/bert_large_b4096_lr3p79e4.py) | compounds BERT large — batch 4096, lr 3.79e-04 | 2026-11-27 | 2026-11-27 | 3 / 3 | 71.8 |  |
-| [`bert_medium_b1024_lr3p54e4.py`](compounds/bert_medium_b1024_lr3p54e4.py) | compounds BERT medium — batch 1024, lr 3.54e-04 | 2026-11-27 | 2026-12-01 | 1 / 2 | 175.7 |  |
+| [`bert_medium_b1024_lr3p54e4.py`](compounds/bert_medium_b1024_lr3p54e4.py) | compounds BERT medium — batch 1024, lr 3.54e-04 | 2026-11-27 | 2026-12-01 | 1 / 2 | 176.4 |  |
 | [`bert_medium_b2048_lr7p01e4.py`](compounds/bert_medium_b2048_lr7p01e4.py) | compounds BERT medium — batch 2048, lr 7.01e-04 | 2026-11-27 | 2026-12-01 | 0 / 2 | 0.0 |  |
-| [`bert_medium_b256_lr1p77e4.py`](compounds/bert_medium_b256_lr1p77e4.py) | compounds BERT medium — batch 256, lr 1.77e-04 | 2026-11-27 | 2026-12-01 | 1 / 2 | 177.0 |  |
-| [`bert_medium_b512_lr2p5e4.py`](compounds/bert_medium_b512_lr2p5e4.py) | compounds BERT medium — batch 512, lr 2.50e-04 | 2026-11-27 | 2026-12-01 | 1 / 2 | 176.2 |  |
-| [`bert_xl_b1024_lr3p98e5.py`](compounds/bert_xl_b1024_lr3p98e5.py) | compounds BERT xl — batch 1024, lr 3.98e-05 | 2026-12-02 | 2026-12-02 | 1 / 1 | 90.1 |  |
-| [`bert_xl_b256_lr1p99e5.py`](compounds/bert_xl_b256_lr1p99e5.py) | compounds BERT xl — batch 256, lr 1.99e-05 | 2026-12-02 | 2026-12-02 | 1 / 1 | 90.1 |  |
-| [`bert_xl_b512_lr2p82e5.py`](compounds/bert_xl_b512_lr2p82e5.py) | compounds BERT xl — batch 512, lr 2.82e-05 | 2026-12-02 | 2026-12-02 | 1 / 1 | 87.9 |  |
+| [`bert_medium_b256_lr1p77e4.py`](compounds/bert_medium_b256_lr1p77e4.py) | compounds BERT medium — batch 256, lr 1.77e-04 | 2026-11-27 | 2026-12-01 | 1 / 2 | 177.8 |  |
+| [`bert_medium_b512_lr2p5e4.py`](compounds/bert_medium_b512_lr2p5e4.py) | compounds BERT medium — batch 512, lr 2.50e-04 | 2026-11-27 | 2026-12-01 | 1 / 2 | 177.0 |  |
+| [`bert_xl_b1024_lr3p98e5.py`](compounds/bert_xl_b1024_lr3p98e5.py) | compounds BERT xl — batch 1024, lr 3.98e-05 | 2026-12-02 | 2026-12-02 | 1 / 1 | 90.8 |  |
+| [`bert_xl_b256_lr1p99e5.py`](compounds/bert_xl_b256_lr1p99e5.py) | compounds BERT xl — batch 256, lr 1.99e-05 | 2026-12-02 | 2026-12-02 | 1 / 1 | 90.8 |  |
+| [`bert_xl_b512_lr2p82e5.py`](compounds/bert_xl_b512_lr2p82e5.py) | compounds BERT xl — batch 512, lr 2.82e-05 | 2026-12-02 | 2026-12-02 | 1 / 1 | 88.7 |  |
 | [`bert_chembl_large.py`](compounds/bert_chembl_large.py) | BERT (large) fine-tuning config for ChEMBL | 2026-04-30 |  |  |  |  |
 | [`bert_chembl_medium.py`](compounds/bert_chembl_medium.py) | BERT (medium) fine-tuning config for ChEMBL | 2026-04-30 |  |  |  |  |
 | [`bert_chembl_small.py`](compounds/bert_chembl_small.py) | BERT (small) fine-tuning config for ChEMBL | 2026-04-30 |  |  |  |  |
@@ -790,8 +792,8 @@ Ordered by first launch; configs with no training job in the record come last.
 | [`bert_xl_b4096_lr2p21e5.py`](rna/bert_xl_b4096_lr2p21e5.py) | rna BERT xl -- batch 4096, lr 2.21e-05 | 2026-11-23 | 2026-11-23 | 2 / 3 | 768.0 |  |
 | [`bert_xl_b4096_lr3p16e5.py`](rna/bert_xl_b4096_lr3p16e5.py) | rna BERT xl -- batch 4096, lr 3.16e-05 | 2026-11-23 | 2026-11-23 | 2 / 3 | 768.0 |  |
 | [`bert_xl_b4096_lr4p43e5.py`](rna/bert_xl_b4096_lr4p43e5.py) | rna BERT xl -- batch 4096, lr 4.43e-05 | 2026-11-23 | 2026-11-23 | 2 / 3 | 768.0 |  |
-| [`gpt2_large_b256_lr1p9e4.py`](rna/gpt2_large_b256_lr1p9e4.py) | rna GPT-2 large -- batch 256, lr 0.00019 | 2026-11-23 | 2026-11-25 | 2 / 2 | 717.5 |  |
-| [`gpt2_large_b512_lr2p68e4.py`](rna/gpt2_large_b512_lr2p68e4.py) | rna GPT-2 large -- batch 512, lr 0.000268 | 2026-11-23 | 2026-11-25 | 2 / 2 | 717.5 |  |
+| [`gpt2_large_b256_lr1p9e4.py`](rna/gpt2_large_b256_lr1p9e4.py) | rna GPT-2 large -- batch 256, lr 0.00019 | 2026-11-23 | 2026-11-25 | 2 / 2 | 718.2 |  |
+| [`gpt2_large_b512_lr2p68e4.py`](rna/gpt2_large_b512_lr2p68e4.py) | rna GPT-2 large -- batch 512, lr 0.000268 | 2026-11-23 | 2026-11-25 | 2 / 2 | 718.2 |  |
 | [`gpt2_medium_b1024_lr7p59e4.py`](rna/gpt2_medium_b1024_lr7p59e4.py) | rna GPT-2 medium -- batch 1024, lr 0.000759 | 2026-11-23 | 2026-11-25 | 2 / 2 | 537.4 |  |
 | [`gpt2_medium_b2048_lr1p07e3.py`](rna/gpt2_medium_b2048_lr1p07e3.py) | rna GPT-2 medium -- batch 2048, lr 0.00107 | 2026-11-23 | 2026-11-25 | 2 / 2 | 550.8 |  |
 | [`gpt2_medium_b256_lr3p79e4.py`](rna/gpt2_medium_b256_lr3p79e4.py) | rna GPT-2 medium -- batch 256, lr 0.000379 | 2026-11-23 | 2026-11-25 | 2 / 2 | 550.9 |  |
@@ -802,9 +804,9 @@ Ordered by first launch; configs with no training job in the record come last.
 | [`gpt2_small_b256_lr3p79e4.py`](rna/gpt2_small_b256_lr3p79e4.py) | rna GPT-2 small -- batch 256, lr 0.000379 | 2026-11-23 | 2026-11-25 | 2 / 2 | 349.7 | 1 |
 | [`gpt2_small_b4096_lr1p52e3.py`](rna/gpt2_small_b4096_lr1p52e3.py) | rna GPT-2 small -- batch 4096, lr 0.00152 | 2026-11-23 | 2026-11-25 | 2 / 2 | 349.3 |  |
 | [`gpt2_small_b512_lr5p37e4.py`](rna/gpt2_small_b512_lr5p37e4.py) | rna GPT-2 small -- batch 512, lr 0.000537 | 2026-11-23 | 2026-11-25 | 2 / 2 | 349.7 |  |
-| [`gpt2_large_b1024_lr3p79e4.py`](rna/gpt2_large_b1024_lr3p79e4.py) | rna GPT-2 large -- batch 1024, lr 0.000379 | 2026-11-23 | 2026-11-25 | 2 / 2 | 717.5 |  |
-| [`gpt2_large_b2048_lr5p37e4.py`](rna/gpt2_large_b2048_lr5p37e4.py) | rna GPT-2 large -- batch 2048, lr 0.000537 | 2026-11-23 | 2026-11-25 | 2 / 2 | 717.5 |  |
-| [`gpt2_large_b4096_lr7p59e4.py`](rna/gpt2_large_b4096_lr7p59e4.py) | rna GPT-2 large -- batch 4096, lr 0.000759 | 2026-11-23 | 2026-11-25 | 2 / 2 | 717.5 |  |
+| [`gpt2_large_b1024_lr3p79e4.py`](rna/gpt2_large_b1024_lr3p79e4.py) | rna GPT-2 large -- batch 1024, lr 0.000379 | 2026-11-23 | 2026-11-25 | 2 / 2 | 718.2 |  |
+| [`gpt2_large_b2048_lr5p37e4.py`](rna/gpt2_large_b2048_lr5p37e4.py) | rna GPT-2 large -- batch 2048, lr 0.000537 | 2026-11-23 | 2026-11-25 | 2 / 2 | 718.2 |  |
+| [`gpt2_large_b4096_lr7p59e4.py`](rna/gpt2_large_b4096_lr7p59e4.py) | rna GPT-2 large -- batch 4096, lr 0.000759 | 2026-11-23 | 2026-11-25 | 2 / 2 | 718.2 |  |
 | [`gpt2_xl_b1024_lr3p79e4.py`](rna/gpt2_xl_b1024_lr3p79e4.py) | rna GPT-2 xl -- batch 1024, lr 0.000379 | 2026-11-23 | 2026-11-25 | 1 / 2 | 384.0 |  |
 | [`gpt2_xl_b2048_lr5p37e4.py`](rna/gpt2_xl_b2048_lr5p37e4.py) | rna GPT-2 xl -- batch 2048, lr 0.000537 | 2026-11-23 | 2026-11-25 | 1 / 2 | 384.0 |  |
 | [`gpt2_xl_b256_lr1p9e4.py`](rna/gpt2_xl_b256_lr1p9e4.py) | rna GPT-2 xl -- batch 256, lr 0.00019 | 2026-11-23 | 2026-11-25 | 1 / 2 | 384.0 |  |

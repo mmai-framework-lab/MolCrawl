@@ -5,7 +5,8 @@
 #SBATCH --time=00:30:00
 #SBATCH --output=workflows/slurm-logs/%x-%j.out
 #SBATCH --error=workflows/slurm-logs/%x-%j.out
-# Regenerate molcrawl/tasks/pretrain/configs/README.md, the index of which config was
+# Regenerate molcrawl/tasks/pretrain/configs/README.md and its Japanese version
+# README.ja.md, the index of which config was
 # launched on which day.
 #
 # No GPU is requested -- it reads Slurm accounting and the jobs' stdout logs -- but
@@ -36,7 +37,7 @@ SACCT="${INDEX_OUT_DIR}/sacct-${STAMP}.json"
 echo "=== sacct since ${INDEX_SINCE} -> ${SACCT} ==="
 sacct -X -u "${USER}" -S "${INDEX_SINCE}" -E now --json > "${SACCT}"
 
-echo "=== README -> $PWD/molcrawl/tasks/pretrain/configs/README.md ==="
+echo "=== README.md and README.ja.md -> $PWD/molcrawl/tasks/pretrain/configs/ ==="
 "${PY}" scripts/pretrain_config_index.py \
     --sacct-json "${SACCT}" \
     --jobs-tsv "${INDEX_OUT_DIR}/pretrain-config-index-jobs-${STAMP}.tsv"
