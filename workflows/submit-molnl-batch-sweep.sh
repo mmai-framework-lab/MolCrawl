@@ -131,7 +131,7 @@ only_o=""; [ -n "${ONLY_ORIGIN:-}" ] && only_o=" ${ONLY_ORIGIN} "
 only_m=""; [ -n "${ONLY_MULTIPLIERS:-}" ] && only_m=" ${ONLY_MULTIPLIERS} "
 # A misspelled origin would match nothing and submit nothing, which reads the same as
 # "that part is already running". Names are checked against the ones the inventory uses.
-KNOWN_ORIGINS=" grid-1120 extend-1126-lr extend-1126-shape extend-down-1130-lr "
+KNOWN_ORIGINS=" grid-1120 extend-1126-lr extend-1126-shape extend-down-1130-lr extend-up-1204-lr "
 for o in ${ONLY_ORIGIN:-}; do
   case "${KNOWN_ORIGINS}" in
     *" ${o} "*) ;;
