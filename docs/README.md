@@ -19,6 +19,7 @@
 
 ## 03 – Training
 
+- [Config Keys](03-training/README_config_keys.md) — every key a pretraining config can set, per entry point
 - [BERT Configuration Parameters](03-training/README_bert.md)
 - [GPT-2 Test](03-training/README_gpt2.md)
 - [Molecule NL Training Guide](03-training/README_molecule_nat_lang_training.md)

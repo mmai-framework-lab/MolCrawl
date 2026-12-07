@@ -21,6 +21,9 @@ Which pretraining config was launched on which day, and what each one is: the
 Slurm accounting and the jobs' logs by `scripts/pretrain_config_index.py`
 (`workflows/pretrain-config-index.sbatch`).
 
+Every key a pretraining config can set, with its default and what it does: the
+**[Config keys](docs/03-training/README_config_keys.md)** ([日本語](docs/03-training/README_config_keys.ja.md)).
+
 ---
 
 ## Pre-trained Models
