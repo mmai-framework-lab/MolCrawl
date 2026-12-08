@@ -13,10 +13,19 @@ on the eval slice, at exactly the positions the collator masks.
 Two readings of "look-up" are reported, because the earlier derivation does not say
 which it used:
 
-* ``observed``  - condition on the neighbours the model actually sees, which may
-                  themselves be masked or randomly replaced. This is what a real
-                  predictor has to work with.
+* ``observed``  - condition on the neighbours the model actually sees. A neighbour
+                  that is itself ``[MASK]`` carries nothing to look up, so that
+                  position falls back to the unigram. A neighbour the collator
+                  replaced at random, or left unchanged, is a real token in the
+                  input and is conditioned on. This is what a real predictor has to
+                  work with.
 * ``oracle``    - condition on the original tokens. An upper bound on look-up.
+
+**The 2026-12-07 directive settles which one the reported baselines use: observed.**
+The baselines are to be read off what the model receives, and the original token is
+not in the input. The ``oracle`` columns stay in the output because the numbers
+published before that date -- 2.1752 and 1.0170 for molnl -- came from them, and a
+reader comparing the two needs to see both.
 
 Usage:
     LEARNING_SOURCE_DIR=<dir> python scripts/mlm_lookup_baselines.py \
@@ -246,9 +255,31 @@ def main() -> int:
                 for tag, src in (("observed", row_c), ("oracle", original)):
                     lft = int(src[i - 1]) if i else None
                     rgt = int(src[i + 1]) if i + 1 < len(src) else None
+                    # 2026-12-07: a neighbour that is itself [MASK] carries no
+                    # character to look up. The count tables are fitted on raw
+                    # training rows, where the mask token never occurs, so asking
+                    # them for that context returns an empty counter and _score
+                    # falls through to SMOOTHING * unigram -- the unigram shifted by
+                    # -log(1e-4), about +9.2 nats. That is not a weaker predictor,
+                    # it is a broken one, and it is what made both_observed come out
+                    # at 5.1724, worse than the unigram's own 4.6449. Such a
+                    # position goes back to the frequency table instead, which is
+                    # what a look-up with nothing to condition on can do.
+                    # Only [MASK] is dropped: the collator's 10% random replacement
+                    # and 10% left-unchanged both leave a real token in the input,
+                    # and the directive conditions on what the input shows.
+                    if tag == "observed":
+                        if lft == mask_id:
+                            lft = None
+                        if rgt == mask_id:
+                            rgt = None
                     sums[f"left_{tag}"] += (
                         _score(left.get(lft, Counter()), truth, uni) if lft is not None else unigram_here
                     )
+                    # The both-neighbour baseline is a two-character context: with
+                    # either side gone there is no such context. A right-only table
+                    # was never fitted, so backing off to the one surviving side is
+                    # not available here without adding one.
                     ctx = (lft, rgt) if lft is not None and rgt is not None else None
                     sums[f"both_{tag}"] += (
                         _score(both.get(ctx, Counter()), truth, uni) if ctx else unigram_here
