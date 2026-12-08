@@ -43,6 +43,11 @@
 # cell that still wins at the top after the 2026-11-26 widening. On the finished
 # grid that is bert xl batch 512 alone, and the file refuses any other cell.
 #
+# ARMS_EXTEND_DOWN_1207=1 adds the 2026-12-07 addition: one rate below the bottom of
+# bert xl batch 4,096, the last cell whose best sits on an edge of what was swept.
+# Separate from ARMS_EXTEND_DOWN, which is the 2026-11-30 directive's three small
+# cells; the two name different cells and carry different origins.
+#
 # ARMS_EXTEND_DOWN=1 adds the 2026-11-30 directive's second addition: three rates below the
 # bottom of every cell the directive names, whose lowest rate won. It reads the same
 # winners literal ARMS_EXTENSION does, so WINNERS_FROM_SUMMARY applies to it too. The
@@ -83,6 +88,7 @@ echo "micro set: ${SET}"
 echo "extension: $([ "${ARMS_EXTENSION:-0}" = "1" ] && echo "on (2026-11-26 answer)" || echo off)"
 echo "downward:  $([ "${ARMS_EXTEND_DOWN:-0}" = "1" ] && echo "on (2026-11-30 directive)" || echo off)"
 echo "upward:    $([ "${ARMS_EXTEND_UP:-0}" = "1" ] && echo "on (2026-12-04)" || echo off)"
+echo "down1207:  $([ "${ARMS_EXTEND_DOWN_1207:-0}" = "1" ] && echo "on (2026-12-07)" || echo off)"
 echo "configs:   $([ "${WRITE}" = "1" ] && echo write || echo "check only")"
 echo "output:    ${ARMS_OUT}"
 echo "s9 table:  ${SHAPES_TABLE_OUT:-(not asked for)}"
@@ -121,6 +127,7 @@ ext=()
 [ "${ARMS_EXTENSION:-0}" = "1" ] && ext+=(--extension)
 [ "${ARMS_EXTEND_DOWN:-0}" = "1" ] && ext+=(--extend-down)
 [ "${ARMS_EXTEND_UP:-0}" = "1" ] && ext+=(--extend-up)
+[ "${ARMS_EXTEND_DOWN_1207:-0}" = "1" ] && ext+=(--extend-down-1207)
 "${PYTHON}" scripts/molnl_batch_sweep_arms.py \
     --micro-batch-set "${SET}" --out "${ARMS_OUT}" "${ext[@]}"
 step=$?; echo "-- arms rc=${step}"; [ "${step}" -eq 0 ] || rc="${step}"
