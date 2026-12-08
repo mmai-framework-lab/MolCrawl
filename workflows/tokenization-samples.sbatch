@@ -19,6 +19,7 @@ if [ -x "${REPO}/miniconda/bin/python" ]; then PYROOT="${REPO}"; else
 PYTHON="${PYTHON:-${PYROOT}/miniconda/bin/python}"
 export PYTHONPATH="${REPO}:${PYTHONPATH:-}" PYTHONUNBUFFERED=1
 export HF_HUB_OFFLINE=1 HF_DATASETS_OFFLINE=1 TRANSFORMERS_OFFLINE=1
+export GPT2_TOKENIZER_DIR="${GPT2_TOKENIZER_DIR:-${PYROOT}/assets/tokenizers/gpt2}"
 cd "${REPO}"; mkdir -p workflows/slurm-logs
 echo "=== tokenization samples on ${SLURMD_NODENAME:-?} @ $(date -Is) ==="
 echo "code: $(git rev-parse --abbrev-ref HEAD) $(git rev-parse --short HEAD)"
