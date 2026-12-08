@@ -19,6 +19,13 @@
 # Each entry is label|config|LEARNING_SOURCE_DIR|extra env, the last field a
 # comma-separated list of NAME=VALUE.
 #
+# BASELINE_ORACLE_FROM names an earlier output of the script. The two oracle columns
+# are then copied out of it instead of measured again, with the path recorded beside
+# them. 2026-12-08b item 1 fits the count tables under the document rule, which moves
+# every column read off those tables; the answer holds the published 2.1752 and 1.0170
+# at the values the earlier tables gave. Leave it unset and the oracle is measured, as
+# it is for a modality that has no held value.
+#
 # BASELINE_SPLIT names which split is scored, and BASELINE_EVAL_ROWS how many of its
 # rows. Both default to what a run would do -- the config's own evaluation split at the
 # evaluation cap -- and both are needed to say what a quoted floor is: the 2026-11-26
@@ -59,6 +66,7 @@ cd "${REPO}"; mkdir -p workflows/slurm-logs "${BASELINE_OUT_DIR}"
 echo "=== mlm baselines on ${SLURMD_NODENAME:-$(hostname)} @ $(date -Is) ==="
 echo "tree:    ${REPO}  $(git rev-parse --abbrev-ref HEAD) $(git rev-parse --short HEAD)"
 echo "outputs: ${BASELINE_OUT_DIR}"
+echo "oracle:  ${BASELINE_ORACLE_FROM:-measured in this run}"
 rc=0
 for ENTRY in ${BASELINE_CONFIGS}; do
     IFS='|' read -r LABEL CONFIG SOURCE EXTRA <<< "${ENTRY}"
@@ -76,6 +84,7 @@ for ENTRY in ${BASELINE_CONFIGS}; do
             ${BASELINE_SPLIT:+--split "${BASELINE_SPLIT}"} \
             ${BASELINE_EVAL_ROWS:+--eval-rows "${BASELINE_EVAL_ROWS}"} \
             ${BASELINE_UNIGRAM_ONLY:+--unigram-only} \
+            ${BASELINE_ORACLE_FROM:+--oracle-from "${BASELINE_ORACLE_FROM}"} \
             --output "${BASELINE_OUT_DIR}/${LABEL}.json"
     ) || { rc=$?; echo "!!! ${LABEL} failed rc=${rc}"; }
 done
