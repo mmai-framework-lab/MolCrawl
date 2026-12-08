@@ -13,19 +13,32 @@ on the eval slice, at exactly the positions the collator masks.
 Two readings of "look-up" are reported, because the earlier derivation does not say
 which it used:
 
-* ``observed``  - condition on the neighbours the model actually sees. A neighbour
-                  that is itself ``[MASK]`` carries nothing to look up, so that
-                  position falls back to the unigram. A neighbour the collator
-                  replaced at random, or left unchanged, is a real token in the
-                  input and is conditioned on. This is what a real predictor has to
-                  work with.
-* ``oracle``    - condition on the original tokens. An upper bound on look-up.
+* ``observed``  - condition on what is in the model's input. This is the reading
+                  the reported baselines use (2026-12-07 directive).
+* ``oracle``    - condition on the original tokens. An upper bound on look-up, and
+                  where the published 2.1752 and 1.0170 came from. Left exactly as
+                  it was so those stay reproducible from this script.
 
-**The 2026-12-07 directive settles which one the reported baselines use: observed.**
-The baselines are to be read off what the model receives, and the original token is
-not in the input. The ``oracle`` columns stay in the output because the numbers
-published before that date -- 2.1752 and 1.0170 for molnl -- came from them, and a
-reader comparing the two needs to see both.
+A neighbour is usable under ``observed`` only when all three hold, and the two
+answers that settled them:
+
+1. it is not itself ``[MASK]`` -- the tables never saw that token, so looking it up
+   returns an empty counter and the smoothing weight alone, which is a broken
+   predictor rather than a weak one (2026-12-07);
+2. it belongs to the same packed document -- ``main.py`` confines attention to one
+   document, so a neighbour past a boundary is not in this position's input. The
+   separator that ends this position's own document is in it and stays usable; the
+   one before the document does not (2026-12-08, item 2);
+3. it exists at all -- the block edge.
+
+With a side unusable the two-character baseline falls back to the character that is
+left, and only to the unigram when neither side survives (2026-12-08, item 1,
+reading B). A right-conditional table is fitted for this, so the two sides are
+treated alike.
+
+The count tables themselves are fitted over raw training rows without the document
+rule. Scoring is where the answers apply; changing the fit would move the oracle
+columns too, and nothing has asked for that.
 
 Usage:
     LEARNING_SOURCE_DIR=<dir> python scripts/mlm_lookup_baselines.py \
@@ -57,6 +70,7 @@ def fit_tables(rows, vocab_size, special_ids, unigram_only=False):
     """
     uni = np.zeros(vocab_size, dtype=np.float64)
     left = defaultdict(Counter)
+    right = defaultdict(Counter)
     both = defaultdict(Counter)
     for ids in rows:
         ids = list(ids)
@@ -68,10 +82,12 @@ def fit_tables(rows, vocab_size, special_ids, unigram_only=False):
                 continue
             if i:
                 left[ids[i - 1]][t] += 1
+            if i + 1 < len(ids):
+                right[ids[i + 1]][t] += 1
             if i and i + 1 < len(ids):
                 both[(ids[i - 1], ids[i + 1])][t] += 1
     uni /= max(uni.sum(), 1)
-    return uni, left, both
+    return uni, left, right, both
 
 
 def tokenizer_from_config(config_path):
@@ -215,10 +231,31 @@ def main() -> int:
         args.label or dataset_dir, vocab_size, mlm_probability, sorted(special_ids),
     )
 
+    # 2026-12-08, the answer's item 2: the baseline may only condition on what the
+    # model receives. main.py confines attention to one packed document, so a
+    # neighbour across a document boundary is not in the masked position's input.
+    # The boundary id is resolved exactly as main.py resolves it, and the rule is
+    # applied only when the config turns document masking on -- a run without it
+    # really does let the model see across, and the baseline should match the run.
+    doc_masking = bool(cfg.get("document_masking", False)) if args.config else False
+    boundary_id = None
+    if doc_masking:
+        boundary_id = cfg.get("boundary_token_id")
+        boundary_from = "config.boundary_token_id"
+        if boundary_id is None:
+            boundary_id = getattr(actual, "sep_token_id", None)
+            boundary_from = "tokenizer.sep_token_id"
+        if boundary_id is None:
+            raise SystemExit("document_masking is on but no boundary id can be resolved")
+        boundary_id = int(boundary_id)
+        logger.info("document masking on: boundary id %d (from %s)", boundary_id, boundary_from)
+    else:
+        logger.info("document masking off for this config: neighbours are not cut at a boundary")
+
     train = dataset["train"]
     n_fit = min(args.fit_rows, len(train))
     logger.info("fitting count tables on %d train rows", n_fit)
-    uni, left, both = fit_tables(
+    uni, left, right, both = fit_tables(
         train[:n_fit]["input_ids"], vocab_size, special_ids, unigram_only=args.unigram_only
     )
 
@@ -230,14 +267,34 @@ def main() -> int:
     sums = {k: 0.0 for k in ("unigram", "left_observed", "both_observed", "left_oracle", "both_oracle")}
     count = 0
     blended_sum, blended_count = 0.0, 0
+    # 2026-12-08: how often each neighbour is unusable, and why. Counted over the
+    # scored [MASK] positions, so the shares are of the same 264,956 the baselines
+    # are averaged over. "cross" is a neighbour that exists in the block but belongs
+    # to another packed document; "edge" is a neighbour that does not exist at all.
+    tally = {k: 0 for k in ("left_mask", "right_mask", "one_mask", "both_mask",
+                            "left_cross", "right_cross", "any_cross",
+                            "left_edge", "right_edge", "any_edge",
+                            "left_usable", "right_usable", "both_usable", "none_usable")}
     step = 64
     for start in range(0, len(eval_rows), step):
         chunk = [eval_rows[i] for i in range(start, min(start + step, len(eval_rows)))]
         batch = collator(chunk)
         corrupted = batch["input_ids"].numpy()
         labels = batch["labels"].numpy()
+        if boundary_id is not None:
+            # Same numbering as _collators.document_masking.document_ids: a separator
+            # terminates its own document, so the next position starts the following
+            # one. Special tokens are never masked by the collator, so the separators
+            # survive in the corrupted ids and the numbering is the run's own.
+            is_sep = (corrupted == boundary_id)
+            started = np.zeros_like(is_sep, dtype=np.int64)
+            started[:, 1:] = is_sep[:, :-1]
+            doc_ids = started.cumsum(axis=1)
+        else:
+            doc_ids = None
         for r in range(corrupted.shape[0]):
             row_c, row_l = corrupted[r], labels[r]
+            row_doc = doc_ids[r] if doc_ids is not None else None
             original = np.where(row_l != IGNORE_INDEX, row_l, row_c)
             for i in np.flatnonzero(row_l != IGNORE_INDEX):
                 truth = int(row_l[i])
@@ -252,38 +309,92 @@ def main() -> int:
                 # A position with no neighbour to condition on falls back to the
                 # unigram for that token - the same thing a look-up table would do.
                 unigram_here = -math.log(max(uni[truth], 1e-12))
-                for tag, src in (("observed", row_c), ("oracle", original)):
-                    lft = int(src[i - 1]) if i else None
-                    rgt = int(src[i + 1]) if i + 1 < len(src) else None
-                    # 2026-12-07: a neighbour that is itself [MASK] carries no
-                    # character to look up. The count tables are fitted on raw
-                    # training rows, where the mask token never occurs, so asking
-                    # them for that context returns an empty counter and _score
-                    # falls through to SMOOTHING * unigram -- the unigram shifted by
-                    # -log(1e-4), about +9.2 nats. That is not a weaker predictor,
-                    # it is a broken one, and it is what made both_observed come out
-                    # at 5.1724, worse than the unigram's own 4.6449. Such a
-                    # position goes back to the frequency table instead, which is
-                    # what a look-up with nothing to condition on can do.
-                    # Only [MASK] is dropped: the collator's 10% random replacement
-                    # and 10% left-unchanged both leave a real token in the input,
-                    # and the directive conditions on what the input shows.
-                    if tag == "observed":
-                        if lft == mask_id:
-                            lft = None
-                        if rgt == mask_id:
-                            rgt = None
-                    sums[f"left_{tag}"] += (
-                        _score(left.get(lft, Counter()), truth, uni) if lft is not None else unigram_here
-                    )
-                    # The both-neighbour baseline is a two-character context: with
-                    # either side gone there is no such context. A right-only table
-                    # was never fitted, so backing off to the one surviving side is
-                    # not available here without adding one.
-                    ctx = (lft, rgt) if lft is not None and rgt is not None else None
-                    sums[f"both_{tag}"] += (
-                        _score(both.get(ctx, Counter()), truth, uni) if ctx else unigram_here
-                    )
+
+                # --- the oracle reading, unchanged ---------------------------------
+                # Kept exactly as it was so the published 2.1752 and 1.0170 stay
+                # reproducible from this script. It conditions on the original
+                # tokens, which is not what the model receives, so the two rules
+                # below do not apply to it.
+                o_lft = int(original[i - 1]) if i else None
+                o_rgt = int(original[i + 1]) if i + 1 < len(original) else None
+                sums["left_oracle"] += (
+                    _score(left.get(o_lft, Counter()), truth, uni)
+                    if o_lft is not None else unigram_here
+                )
+                o_ctx = (o_lft, o_rgt) if o_lft is not None and o_rgt is not None else None
+                sums["both_oracle"] += (
+                    _score(both.get(o_ctx, Counter()), truth, uni) if o_ctx else unigram_here
+                )
+
+                # --- the observed reading, the one the baselines are read off ------
+                # Why each side can be unusable:
+                #
+                # [MASK]  (2026-12-07 answer) a neighbour that is itself [MASK]
+                #   carries no character. The tables are fitted on raw training rows
+                #   where the mask token never occurs, so asking them for that
+                #   context returns an empty counter and _score falls through to
+                #   SMOOTHING * unigram -- the unigram shifted by -log(1e-4), about
+                #   +9.2 nats. That is a broken predictor, not a weak one, and it is
+                #   what put both_observed at 5.1724, worse than the unigram itself.
+                #   Only [MASK] is dropped: the collator's 10% random replacement and
+                #   10% left-unchanged both leave a real token in the input.
+                #
+                # across a document (2026-12-08 answer item 2) main.py confines
+                #   attention to one packed document, so a neighbour belonging to
+                #   another document is not in this position's input. The separator
+                #   that terminates this position's own document carries that
+                #   document's id, so it stays usable; the separator before the
+                #   document does not, and neither does anything beyond it.
+                #
+                # no position at all  the block edge. Nothing is hidden there.
+                l_at, r_at = (i - 1 if i else None), (i + 1 if i + 1 < len(row_c) else None)
+                l_edge, r_edge = l_at is None, r_at is None
+                l_cross = (not l_edge and row_doc is not None
+                           and row_doc[l_at] != row_doc[i])
+                r_cross = (not r_edge and row_doc is not None
+                           and row_doc[r_at] != row_doc[i])
+                l_mask = not l_edge and not l_cross and int(row_c[l_at]) == mask_id
+                r_mask = not r_edge and not r_cross and int(row_c[r_at]) == mask_id
+                lft = int(row_c[l_at]) if not (l_edge or l_cross or l_mask) else None
+                rgt = int(row_c[r_at]) if not (r_edge or r_cross or r_mask) else None
+
+                # bool() on each: numpy comparisons give np.bool_, which sums to
+                # np.int64 and is not JSON serialisable.
+                l_mask, r_mask = bool(l_mask), bool(r_mask)
+                l_cross, r_cross = bool(l_cross), bool(r_cross)
+                tally["left_mask"] += l_mask
+                tally["right_mask"] += r_mask
+                tally["one_mask"] += (l_mask != r_mask)
+                tally["both_mask"] += (l_mask and r_mask)
+                tally["left_cross"] += l_cross
+                tally["right_cross"] += r_cross
+                tally["any_cross"] += (l_cross or r_cross)
+                tally["left_edge"] += l_edge
+                tally["right_edge"] += r_edge
+                tally["any_edge"] += (l_edge or r_edge)
+                tally["left_usable"] += lft is not None
+                tally["right_usable"] += rgt is not None
+                tally["both_usable"] += (lft is not None and rgt is not None)
+                tally["none_usable"] += (lft is None and rgt is None)
+
+                # One character: the one before, when it is usable.
+                sums["left_observed"] += (
+                    _score(left.get(lft, Counter()), truth, uni)
+                    if lft is not None else unigram_here
+                )
+                # Two characters, reading B of the 2026-12-08 answer: with both
+                # sides usable the two-character table; with one side gone, the
+                # character that is left rather than nothing. The right-conditional
+                # table exists for this -- without it the two sides would not be
+                # treated alike, which is what the answer rules out.
+                if lft is not None and rgt is not None:
+                    sums["both_observed"] += _score(both.get((lft, rgt), Counter()), truth, uni)
+                elif lft is not None:
+                    sums["both_observed"] += _score(left.get(lft, Counter()), truth, uni)
+                elif rgt is not None:
+                    sums["both_observed"] += _score(right.get(rgt, Counter()), truth, uni)
+                else:
+                    sums["both_observed"] += unigram_here
         if start and start % (step * 40) == 0:
             logger.info("    %d/%d rows, unigram %.4f", start, len(eval_rows), sums["unigram"] / count)
 
@@ -303,7 +414,11 @@ def main() -> int:
         "masked_positions": count,
         "scored_positions": blended_count,
         "degenerate_blended": blended_sum / blended_count,
+        "document_masking": doc_masking,
+        "boundary_id": boundary_id,
         **{k: v / count for k, v in sums.items() if not (args.unigram_only and k != "unigram")},
+        "neighbour_counts": dict(tally),
+        "neighbour_shares": {k: v / count for k, v in tally.items()},
     }
 
     print(f"\n=== {args.label or dataset_dir} — [MASK] 位置の基準線 ===")
@@ -316,6 +431,15 @@ def main() -> int:
         print(f"  left-neighbour  観測 {result['left_observed']:.4f}   oracle {result['left_oracle']:.4f}")
         print(f"  both-neighbour  観測 {result['both_observed']:.4f}   oracle {result['both_oracle']:.4f}")
     print(f"  degenerate (混合 loss) {result['degenerate_blended']:.4f}")
+    if not args.unigram_only:
+        sh = result["neighbour_shares"]
+        print("\n  --- 採点した [MASK] 位置から見た隣の様子 ---")
+        print(f"  片側だけが [MASK]            {sh['one_mask'] * 100:6.2f} %  ({tally['one_mask']:,})")
+        print(f"  左右とも [MASK]              {sh['both_mask'] * 100:6.2f} %  ({tally['both_mask']:,})")
+        print(f"  区切りの向こうが隣           {sh['any_cross'] * 100:6.2f} %  ({tally['any_cross']:,})")
+        print(f"  ブロックの端で隣が無い       {sh['any_edge'] * 100:6.2f} %  ({tally['any_edge']:,})")
+        print(f"  左右とも使える               {sh['both_usable'] * 100:6.2f} %  ({tally['both_usable']:,})")
+        print(f"  どちらも使えない（頻度表へ） {sh['none_usable'] * 100:6.2f} %  ({tally['none_usable']:,})")
     print(f"  非コピー比 {result['degenerate_blended'] / result['unigram']:.4f}")
     print(f"  masked positions {count:,}   scored positions {blended_count:,}   eval rows {len(eval_rows):,}")
 
