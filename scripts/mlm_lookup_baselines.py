@@ -16,8 +16,8 @@ which it used:
 * ``observed``  - condition on what is in the model's input. This is the reading
                   the reported baselines use (2026-12-07 directive).
 * ``oracle``    - condition on the original tokens. An upper bound on look-up, and
-                  where the published 2.1752 and 1.0170 came from. Left exactly as
-                  it was so those stay reproducible from this script.
+                  where the published 2.1752 and 1.0170 came from. No longer
+                  measured once the fit carries the document rule: see --oracle-from.
 
 A neighbour is usable under ``observed`` only when all three hold, and the two
 answers that settled them:
@@ -36,9 +36,16 @@ left, and only to the unigram when neither side survives (2026-12-08, item 1,
 reading B). A right-conditional table is fitted for this, so the two sides are
 treated alike.
 
-The count tables themselves are fitted over raw training rows without the document
-rule. Scoring is where the answers apply; changing the fit would move the oracle
-columns too, and nothing has asked for that.
+The count tables are fitted under the same rule (2026-12-08b, item 1): a pair is
+counted only when its two tokens belong to the same packed document. Scoring draws
+only same-document pairs, so a table that counted pairs across a boundary would be
+built from a different distribution than the one it is asked for, and the model
+never saw those pairs either.
+
+That moves the oracle columns, which condition on the original tokens and are read
+off the same tables. They are not re-measured: the answer holds 2.1752 and 1.0170
+at the values the earlier tables gave, and ``--oracle-from`` copies them out of that
+run's output with the file they came from recorded beside them.
 
 Usage:
     LEARNING_SOURCE_DIR=<dir> python scripts/mlm_lookup_baselines.py \
@@ -61,33 +68,67 @@ logger = logging.getLogger("mlm_baselines")
 SMOOTHING = 1e-4  # backoff weight on the unigram, so an unseen context is not -inf
 
 
-def fit_tables(rows, vocab_size, special_ids, unigram_only=False):
+def fit_tables(rows, vocab_size, special_ids, unigram_only=False, boundary_id=None):
     """Unigram, left-conditional and both-conditional counts over the training rows.
 
     With ``unigram_only`` the two conditional tables are left empty: the callers
     that only need the unigram entropy and the degenerate threshold then run at a
     fit size the context tables could not be held at.
+
+    With ``boundary_id`` a pair is counted only when both of its tokens belong to
+    the same packed document (2026-12-08b, item 1). The scoring side draws only
+    same-document pairs, so counting across a boundary here would fit the table on
+    a distribution it is never asked about. The unigram does not condition on
+    anything and is untouched by the rule.
+
+    The numbering is the one ``_collators.document_masking.document_ids`` uses: a
+    separator terminates its own document, so the document number advances at the
+    position after it. A separator is therefore a usable right neighbour for the
+    last token of the document it closes, and never a usable left neighbour for the
+    first token of the next one.
+
+    Returns the three tables and a count of how many pairs the rule kept and
+    dropped, so the size of the change can be read off the run rather than assumed.
     """
     uni = np.zeros(vocab_size, dtype=np.float64)
     left = defaultdict(Counter)
     right = defaultdict(Counter)
     both = defaultdict(Counter)
+    pairs = {k: 0 for k in ("left_kept", "left_dropped", "right_kept", "right_dropped",
+                            "both_kept", "both_dropped")}
     for ids in rows:
         ids = list(ids)
+        if boundary_id is None:
+            doc = None
+        else:
+            row = np.asarray(ids)
+            doc = np.zeros(len(row), dtype=np.int64)
+            if len(row) > 1:
+                doc[1:] = np.cumsum(row[:-1] == boundary_id)
+            doc = doc.tolist()
         for i, t in enumerate(ids):
             if t in special_ids:
                 continue
             uni[t] += 1
             if unigram_only:
                 continue
-            if i:
+            has_l, has_r = i > 0, i + 1 < len(ids)
+            l_ok = has_l and (doc is None or doc[i - 1] == doc[i])
+            r_ok = has_r and (doc is None or doc[i + 1] == doc[i])
+            if has_l:
+                pairs["left_kept" if l_ok else "left_dropped"] += 1
+            if has_r:
+                pairs["right_kept" if r_ok else "right_dropped"] += 1
+            if has_l and has_r:
+                pairs["both_kept" if (l_ok and r_ok) else "both_dropped"] += 1
+            if l_ok:
                 left[ids[i - 1]][t] += 1
-            if i + 1 < len(ids):
+            if r_ok:
                 right[ids[i + 1]][t] += 1
-            if i and i + 1 < len(ids):
+            if l_ok and r_ok:
                 both[(ids[i - 1], ids[i + 1])][t] += 1
     uni /= max(uni.sum(), 1)
-    return uni, left, right, both
+    return uni, left, right, both, pairs
 
 
 def tokenizer_from_config(config_path):
@@ -166,9 +207,29 @@ def main() -> int:
     parser.add_argument("--max-length", type=int, default=1024)
     parser.add_argument("--mlm-probability", type=float, default=0.2)
     parser.add_argument("--vocab", default="assets/molecules/vocab.txt")
+    parser.add_argument(
+        "--oracle-from",
+        default=None,
+        help=(
+            "a previous output of this script. Its left_oracle and both_oracle are "
+            "copied into this run's output instead of being measured again, and the "
+            "path they came from is recorded beside them. 2026-12-08b item 1 fits the "
+            "count tables under the document rule, which moves the oracle columns; "
+            "the answer holds the published 2.1752 and 1.0170 at the values the "
+            "earlier tables gave rather than re-measuring them."
+        ),
+    )
     parser.add_argument("--label", default=None)
     parser.add_argument("--output", default=None)
     args = parser.parse_args()
+
+    held_oracle = None
+    if args.oracle_from:
+        held = json.loads(Path(args.oracle_from).read_text())
+        missing = [k for k in ("left_oracle", "both_oracle") if held.get(k) is None]
+        if missing:
+            parser.error(f"{args.oracle_from} has no {', '.join(missing)}")
+        held_oracle = {k: held[k] for k in ("left_oracle", "both_oracle")}
 
     if not (args.config or args.dataset_dir):
         parser.error("give --config (preferred) or --dataset-dir")
@@ -255,9 +316,18 @@ def main() -> int:
     train = dataset["train"]
     n_fit = min(args.fit_rows, len(train))
     logger.info("fitting count tables on %d train rows", n_fit)
-    uni, left, right, both = fit_tables(
-        train[:n_fit]["input_ids"], vocab_size, special_ids, unigram_only=args.unigram_only
+    uni, left, right, both, fit_pairs = fit_tables(
+        train[:n_fit]["input_ids"], vocab_size, special_ids,
+        unigram_only=args.unigram_only, boundary_id=boundary_id,
     )
+    if boundary_id is not None and not args.unigram_only:
+        for side in ("left", "right", "both"):
+            kept, dropped = fit_pairs[f"{side}_kept"], fit_pairs[f"{side}_dropped"]
+            total = kept + dropped
+            logger.info(
+                "    %-5s table: %d pairs, %d dropped at a document boundary (%.2f %%)",
+                side, total, dropped, 100.0 * dropped / max(total, 1),
+            )
 
     # Mask exactly where the collator would, with the seed the endpoint re-scores used.
     collator = make_mlm_collator(actual, ambiguous_tokens=ambiguous, mlm_probability=mlm_probability)
@@ -310,21 +380,23 @@ def main() -> int:
                 # unigram for that token - the same thing a look-up table would do.
                 unigram_here = -math.log(max(uni[truth], 1e-12))
 
-                # --- the oracle reading, unchanged ---------------------------------
-                # Kept exactly as it was so the published 2.1752 and 1.0170 stay
-                # reproducible from this script. It conditions on the original
-                # tokens, which is not what the model receives, so the two rules
-                # below do not apply to it.
-                o_lft = int(original[i - 1]) if i else None
-                o_rgt = int(original[i + 1]) if i + 1 < len(original) else None
-                sums["left_oracle"] += (
-                    _score(left.get(o_lft, Counter()), truth, uni)
-                    if o_lft is not None else unigram_here
-                )
-                o_ctx = (o_lft, o_rgt) if o_lft is not None and o_rgt is not None else None
-                sums["both_oracle"] += (
-                    _score(both.get(o_ctx, Counter()), truth, uni) if o_ctx else unigram_here
-                )
+                # --- the oracle reading --------------------------------------------
+                # It conditions on the original tokens, which is not what the model
+                # receives, so the two rules below do not apply to it. Skipped
+                # entirely when --oracle-from holds it at an earlier run's value:
+                # measuring it off the newly fitted tables would produce a third
+                # number for a column the answer froze (2026-12-08b item 1).
+                if held_oracle is None:
+                    o_lft = int(original[i - 1]) if i else None
+                    o_rgt = int(original[i + 1]) if i + 1 < len(original) else None
+                    sums["left_oracle"] += (
+                        _score(left.get(o_lft, Counter()), truth, uni)
+                        if o_lft is not None else unigram_here
+                    )
+                    o_ctx = (o_lft, o_rgt) if o_lft is not None and o_rgt is not None else None
+                    sums["both_oracle"] += (
+                        _score(both.get(o_ctx, Counter()), truth, uni) if o_ctx else unigram_here
+                    )
 
                 # --- the observed reading, the one the baselines are read off ------
                 # Why each side can be unusable:
@@ -416,10 +488,35 @@ def main() -> int:
         "degenerate_blended": blended_sum / blended_count,
         "document_masking": doc_masking,
         "boundary_id": boundary_id,
-        **{k: v / count for k, v in sums.items() if not (args.unigram_only and k != "unigram")},
+        # 2026-12-08b item 1: whether the count tables themselves were fitted under
+        # the document rule, and how many pairs that cost.
+        "fit_boundary_rule": boundary_id is not None,
+        "fit_pairs": dict(fit_pairs),
+        "fit_pair_shares": {
+            f"{side}_dropped": (
+                fit_pairs[f"{side}_dropped"]
+                / max(fit_pairs[f"{side}_kept"] + fit_pairs[f"{side}_dropped"], 1)
+            )
+            for side in ("left", "right", "both")
+        },
+        **{
+            k: v / count for k, v in sums.items()
+            if not (args.unigram_only and k != "unigram")
+            and not (held_oracle is not None and k.endswith("_oracle"))
+        },
         "neighbour_counts": dict(tally),
         "neighbour_shares": {k: v / count for k, v in tally.items()},
     }
+    # The two oracle columns, held rather than measured. The note travels with the
+    # numbers so a reader of the output alone cannot take them for this run's.
+    result["oracle_measured"] = held_oracle is None
+    if held_oracle is not None:
+        result.update(held_oracle)
+        result["oracle_from"] = str(args.oracle_from)
+        result["oracle_note"] = (
+            "held at the value the run named in oracle_from measured, whose count "
+            "tables were fitted without the document-boundary rule (2026-12-08b item 1)"
+        )
 
     print(f"\n=== {args.label or dataset_dir} — [MASK] 位置の基準線 ===")
     print(f"  unigram              {result['unigram']:.4f}")
@@ -428,9 +525,18 @@ def main() -> int:
         # be the unigram seen through the backoff weight -- not a baseline.
         print("  left/both-neighbour  （--unigram-only のため未測定）")
     else:
-        print(f"  left-neighbour  観測 {result['left_observed']:.4f}   oracle {result['left_oracle']:.4f}")
-        print(f"  both-neighbour  観測 {result['both_observed']:.4f}   oracle {result['both_oracle']:.4f}")
+        held_mark = "" if result["oracle_measured"] else "（旧い表の値を据え置き）"
+        print(f"  left-neighbour  観測 {result['left_observed']:.4f}   oracle {result['left_oracle']:.4f} {held_mark}")
+        print(f"  both-neighbour  観測 {result['both_observed']:.4f}   oracle {result['both_oracle']:.4f} {held_mark}")
+        if not result["oracle_measured"]:
+            print(f"    oracle の出どころ: {result['oracle_from']}")
     print(f"  degenerate (混合 loss) {result['degenerate_blended']:.4f}")
+    if not args.unigram_only and boundary_id is not None:
+        fs = result["fit_pair_shares"]
+        print("\n  --- 頻度表を作るときに区切りで落とした対 ---")
+        for side, jp in (("left", "直前 1 文字"), ("right", "直後 1 文字"), ("both", "2 文字")):
+            kept, dropped = fit_pairs[f"{side}_kept"], fit_pairs[f"{side}_dropped"]
+            print(f"  {jp:12s} 残り {kept:,}  落とした {dropped:,}  ({fs[f'{side}_dropped'] * 100:.2f} %)")
     if not args.unigram_only:
         sh = result["neighbour_shares"]
         print("\n  --- 採点した [MASK] 位置から見た隣の様子 ---")
