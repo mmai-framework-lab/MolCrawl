@@ -235,6 +235,17 @@ DOWNWARD_SCOPE_1130 = (("bert", "small", 256), ("bert", "small", 512),
                        ("bert", "small", 1024))
 DOWNWARD_OUT_OF_SCOPE = (("bert", "xl", 4096),)
 
+#: 2026-12-07. The answer brings the recorded cell in. Once bert xl batch 512 was
+#: widened upward and its winner moved inside, xl batch 4,096 is the only cell of the
+#: twenty whose best still sits on an edge of what was swept, and a grid is read on
+#: the premise that every cell was searched at the same density.
+#:
+#: One rate, not three. The answer stages it: 0.35 follows only if 0.5 comes out
+#: below 0.7, and until that is measured it is not derived here. The spacing is the
+#: grid's own 1.4x continued down from 0.7, the same step DOWNWARD_MULTIPLIERS uses.
+DOWNWARD_MULTIPLIERS_1207 = {3: [0.5]}
+DOWNWARD_SCOPE_1207 = (("bert", "xl", 4096),)
+
 #: 2026-12-04. The extension of 2026-11-26 widened twelve cells upward, and eleven of
 #: them then won at a rate inside what they had swept. One did not: bert xl batch 512
 #: won at 4.0, the top of the widened set, so its optimum is still only bounded from
@@ -372,6 +383,44 @@ def downward_cells():
     return cells
 
 
+def downward_cells_1207():
+    """The 2026-12-07 answer's cell: the last whose best sits at the bottom swept.
+
+    The same mechanical reading as ``downward_cells`` -- the winner is the lowest
+    rate the cell tried -- then cut to DOWNWARD_SCOPE_1207. The cells the
+    2026-11-30 directive already extended are not added again: they carry their own
+    origin, and deriving them here as well would put a second arm at a rate that has
+    already run.
+    """
+    found = []
+    for (arch, size), by_batch in WINNING_MULTIPLIER_1125.items():
+        for batch in BATCHES:
+            tried = BERT_MULTIPLIERS[batch] if arch == "bert" else GPT2_MULTIPLIERS[batch]
+            if abs(by_batch[batch] - min(tried)) > 1e-9:
+                continue
+            found.append((arch, size, batch, tuple(tried), by_batch[batch]))
+    missing = [k for k in DOWNWARD_SCOPE_1207 if k not in [f[:3] for f in found]]
+    if missing:
+        raise SystemExit("DOWNWARD_SCOPE_1207 names cells whose winner was not the "
+                         "lowest rate tried: "
+                         + ", ".join(f"{a} {z} batch {b}" for a, z, b in missing))
+    cells = []
+    for arch, size, batch, tried, won in found:
+        if (arch, size, batch) not in DOWNWARD_SCOPE_1207:
+            continue
+        added = DOWNWARD_MULTIPLIERS_1207.get(len(tried))
+        if added is None:
+            raise SystemExit(f"{arch} {size} batch {batch} tried {len(tried)} rates, "
+                             f"and DOWNWARD_MULTIPLIERS_1207 has no row for that count")
+        if max(added) >= min(tried):
+            raise SystemExit(f"{arch} {size} batch {batch}: an added rate is not "
+                             f"below the cell's bottom {min(tried)}")
+        cells.append({"arch": arch, "size": size, "batch": batch,
+                      "tried": list(tried), "won": won, "added": list(added)})
+    cells.sort(key=lambda c: (c["arch"], SIZES.index(c["size"]), c["batch"]))
+    return cells
+
+
 def upward_cells_1204():
     """Cells whose winner, after the 2026-11-26 widening, is the top rate they tried.
 
@@ -450,6 +499,11 @@ EXPECTED_DOWNWARD_LR = {
         1024: [3.16e-4, 2.21e-4, 1.58e-4],
     },
 }
+
+#: the 2026-12-07 answer's own count and printed rate, compared against rather than
+#: derived from. The answer prints "xl b4096 0.5 2.00e-05".
+EXPECTED_DOWNWARD_1207 = {"cells": 1, "arms": 1}
+EXPECTED_DOWNWARD_LR_1207 = {("bert", "xl"): {4096: [2.00e-5]}}
 
 #: nanoGPT divides gradient_accumulation_steps by the DDP world size, so GPT-2's global
 #: batch is micro x accumulation with no world-size factor (molnl's config says
@@ -629,7 +683,8 @@ def accumulation_with_micro(arch: str, batch: int, micro: int):
     return micro, batch // divisor, world
 
 
-def arms(which_set: str, extension: bool = False, extend_down: bool = False, extend_up: bool = False):
+def arms(which_set: str, extension: bool = False, extend_down: bool = False,
+         extend_up: bool = False, extend_down_1207: bool = False):
     rows = []
     #: §8.2's three rates per in-scope cell, and §15's two shapes of one existing arm.
     #: Both are empty unless the extension is asked for, so the 68 arms the grid ran
@@ -652,6 +707,11 @@ def arms(which_set: str, extension: bool = False, extend_down: bool = False, ext
     if extend_up:
         for cell in upward_cells_1204():
             raised_rates[(cell["arch"], cell["size"], cell["batch"])] = cell["added"]
+    #: 2026-12-07: one rate below the bottom of the last cell that still wins there.
+    lowered_rates_1207 = {}
+    if extend_down_1207:
+        for cell in downward_cells_1207():
+            lowered_rates_1207[(cell["arch"], cell["size"], cell["batch"])] = cell["added"]
 
     for arch in ("bert", "gpt2"):
         multipliers = BERT_MULTIPLIERS if arch == "bert" else GPT2_MULTIPLIERS
@@ -668,6 +728,8 @@ def arms(which_set: str, extension: bool = False, extend_down: bool = False, ext
                          for m in lowered_rates.get((arch, size, batch), [])]
                 plan += [(m, "extend-up-1204-lr", None)
                          for m in raised_rates.get((arch, size, batch), [])]
+                plan += [(m, "extend-down-1207-lr", None)
+                         for m in lowered_rates_1207.get((arch, size, batch), [])]
                 shape = added_shapes.get((arch, size, batch))
                 if shape is not None:
                     plan += [(shape[0], "extend-1126-shape", m) for m in shape[1]]
@@ -925,6 +987,48 @@ def check(rows, which_set: str) -> int:
         print("  left out of scope by the directive, and recorded: " + ", ".join(
             f"{a} {z} b{b}" for a, z, b in DOWNWARD_OUT_OF_SCOPE))
 
+    lowered_1207 = [r for r in rows if r["origin"] == "extend-down-1207-lr"]
+    if lowered_1207:
+        print("\n  --- the 2026-12-07 addition ---")
+        cells = downward_cells_1207()
+        for label, got, want in (
+                ("cells in scope", len(cells), EXPECTED_DOWNWARD_1207["cells"]),
+                ("rates added", len(lowered_1207), EXPECTED_DOWNWARD_1207["arms"])):
+            ok = got == want
+            if not ok:
+                problems += 1
+            print(f"  {'ok' if ok else '**'} {label:18s} {got} (answer {want})")
+        for cell in cells:
+            want = EXPECTED_DOWNWARD_LR_1207.get(
+                (cell["arch"], cell["size"]), {}).get(cell["batch"])
+            got = [scaled_rate(cell["arch"], cell["size"], cell["batch"], m)
+                   for m in cell["added"]]
+            if want is None:
+                problems += 1
+                print(f"  ** {cell['arch']} {cell['size']} batch {cell['batch']}: "
+                      f"the answer prints no rate for this cell")
+            elif [three_sig(v) for v in sorted(got)] != [three_sig(v)
+                                                         for v in sorted(want)]:
+                problems += 1
+                print(f"  ** {cell['arch']} {cell['size']} batch {cell['batch']}: "
+                      f"derived {[f'{v:.2e}' for v in got]} against answer "
+                      f"{[f'{v:.2e}' for v in want]}")
+            else:
+                print(f"  ok {cell['size']} b{cell['batch']} x{cell['won']}"
+                      f"->{cell['added']} = {[f'{v:.2e}' for v in got]}")
+        # The same edge test the other two additions carry: an added rate that lands
+        # inside the range the cell already ran is not an extension of it.
+        for cell in cells:
+            bottom = min(scaled_rate(cell["arch"], cell["size"], cell["batch"], m)
+                         for m in cell["tried"])
+            for multiplier in cell["added"]:
+                lr = scaled_rate(cell["arch"], cell["size"], cell["batch"], multiplier)
+                if not lr < bottom:
+                    problems += 1
+                    print(f"  ** {cell['arch']} {cell['size']} batch {cell['batch']}: "
+                          f"added {lr:.2e} (x{multiplier}) is not below the cell's "
+                          f"bottom {bottom:.2e}")
+
     rates = sum(len(EXPECTED_LR[a][s][b])
                 for a in EXPECTED_LR for s in SIZES for b in BATCHES)
     print(f"\n  compared: {rates} rates, {2 * len(BATCHES)} step counts, "
@@ -956,11 +1060,18 @@ def main(argv=None) -> int:
                     help="also derive the 2026-12-04 addition: one rate above the top "
                          "of every cell that still wins at the top after the "
                          "2026-11-26 widening. Independent of the other two")
+    ap.add_argument("--extend-down-1207", action="store_true",
+                    help="also derive the 2026-12-07 addition: one rate below the "
+                         "bottom of bert xl batch 4,096, the last cell whose best "
+                         "sits on an edge of what was swept. Independent of the "
+                         "others, and separate from --extend-down, which is the "
+                         "2026-11-30 directive's three small cells")
     args = ap.parse_args(argv)
     check_name(args.out)
 
     rows = arms(args.micro_batch_set, extension=args.extension,
-                extend_down=args.extend_down, extend_up=args.extend_up)
+                extend_down=args.extend_down, extend_up=args.extend_up,
+                extend_down_1207=args.extend_down_1207)
     by_origin = {}
     for row in rows:
         by_origin[row["origin"]] = by_origin.get(row["origin"], 0) + 1
@@ -1031,6 +1142,11 @@ def main(argv=None) -> int:
             "still the top rate it tried. Winners read off "
             "rt1-molnl-bsweep-arm-summary-20261202.tsv" if args.extend_up else
             "upward extension (2026-12-04): not asked for",
+            "downward extension (2026-12-07): one rate below the bottom of bert xl "
+            "batch 4,096, the last of the twenty cells whose best sits on an edge of "
+            "what was swept. One arm only: 0.35 follows if 0.5 comes out below 0.7"
+            if args.extend_down_1207 else
+            "downward extension (2026-12-07): not asked for",
         ],
         "job": os.environ.get("SLURM_JOB_ID") or None,
     })
