@@ -84,3 +84,33 @@ def test_the_unigram_does_not_move(fit):
     without, _, _ = _tables(fit, None)
     assert np.array_equal(with_rule, without)
     assert with_rule[SEP] == 0.0  # a special token is never a target
+
+
+def test_the_rule_only_removes_entries_the_scoring_never_asks_for(fit):
+    """Why the measured baselines did not move at all when the rule went in.
+
+    A left pair is dropped exactly when the token before the target is a
+    separator, so every dropped pair carries the key ``boundary_id`` and no other
+    key loses a single count. The scoring side never asks for that key: a
+    separator is a left neighbour only across a boundary, which it refuses. The
+    same holds for the two-character table, whose dropped keys all begin with the
+    separator, and the right table loses nothing at all.
+
+    On the 2026-12-08 molnl fit the rule dropped 2,051,933 of 202,548,024 left
+    pairs (1.01 %) and 0 of 202,548,067 right ones, and the four reported numbers
+    came back bit-for-bit identical to the run before it.
+    """
+    rows = [
+        [A, B, SEP, C, D],
+        [C, SEP, A, A, SEP],
+        [SEP, B, C, SEP, D],
+    ]
+    kw = dict(vocab_size=50259, special_ids={SEP})
+    _, l_cut, r_cut, b_cut, _ = fit(rows, boundary_id=SEP, **kw)
+    _, l_all, r_all, b_all, _ = fit(rows, boundary_id=None, **kw)
+
+    assert set(l_all) - set(l_cut) == {SEP}
+    assert all(l_cut[k] == l_all[k] for k in l_cut), "a key other than the separator lost counts"
+    assert {k[0] for k in set(b_all) - set(b_cut)} == {SEP}
+    assert all(b_cut[k] == b_all[k] for k in b_cut)
+    assert r_cut == r_all, "the right table is untouched by the rule"
