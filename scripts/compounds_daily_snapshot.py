@@ -1,0 +1,207 @@
+"""One day's state of the compounds batch-size grid, short enough to read at a glance.
+
+The question this answers is not "how far has each arm got" -- the progress and curve
+passes already answer that -- but "has anything finished, and does the 2026-12-01
+rule now call for another rate". Arms of this grid run for days, and the moment a
+cell settles is the moment a decision becomes possible; without something that looks
+every day, that moment is noticed whenever somebody next happens to look.
+
+    compounds_daily_snapshot.py --arms rt1-...tsv [more.tsv ...] \
+        --runs <bert output dir> [--logs <dir> ...] [--arch bert]
+
+It reports and never acts. Nothing here submits, cancels or deletes: an unattended
+launcher would start GPU work nobody asked for, and a day when the reading is wrong
+would start it anyway.
+
+Read-only over the runs, and it writes no TSV: the tables are the curve and cell
+passes' job, and a daily reader that also wrote them would leave a second set of
+numbers to reconcile against theirs.
+"""
+
+from __future__ import annotations
+
+import argparse
+import collections
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from scripts.compounds_batch_sweep_curves import (  # noqa: E402
+    BERT_JUDGED,
+    read_arms,
+    rows_for_bert,
+)
+
+#: How many evaluation points in a row must sit above an arm's own degenerate
+#: threshold before the collapse detector ends it. The arms carry the threshold
+#: itself; this is the run of points the detector counts, and it is here so that a
+#: snapshot can say how close a climbing arm is to being stopped.
+COLLAPSE_RUN = 5
+
+#: The step between one multiplier of this grid and the next, in both directions.
+MULTIPLIER_STEP = 1.4
+
+
+def judged_series(curves, arm):
+    """The judged metric's (step, value) points for one arm, in step order."""
+    key = (arm["size"], str(int(arm["batch"])), arm["lr"])
+    points = [
+        (int(row["step"]), float(row["value"]))
+        for row in curves
+        if row["metric"] == BERT_JUDGED
+        and (row["size"], str(row["batch"]), row["lr"]) == key
+    ]
+    return sorted(points)
+
+
+def trailing_above(points, threshold):
+    """How many of the arm's last evaluation points in a row are above ``threshold``.
+
+    The detector counts a run, not a total, so a single excursion that came back does
+    not bring an arm any closer to being stopped.
+    """
+    count = 0
+    for _, value in reversed(points):
+        if value <= threshold:
+            break
+        count += 1
+    return count
+
+
+def cell_verdict(arms_with_output, summary_by_key):
+    """Per cell: settled or not, and whether the rule calls for another rate.
+
+    The 2026-12-01 rule: if the outermost multiplier a cell tried is the one that
+    came out best, the cell is swept from one side only and the next multiplier out
+    is called for. If the best sits inside what was tried, the cell is closed.
+
+    Only arms that produced output are counted. An inventory may name arms that were
+    never started -- a directive's additions are launched a stage at a time -- and
+    those are neither evidence that the cell is still open nor a reason to call the
+    cell settled with a rate nobody ran.
+    """
+    cells = collections.defaultdict(list)
+    for arm in arms_with_output:
+        cells[(arm["size"], int(arm["batch"]))].append(arm)
+
+    out = []
+    for (size, batch), arms in sorted(cells.items(), key=lambda kv: (kv[0][0], kv[0][1])):
+        rows = [summary_by_key[(size, str(batch), a["lr"])] for a in arms]
+        running = [r for r in rows if r["ended"] == "running"]
+        surviving = [
+            (float(r["best_value"]), a)
+            for r, a in zip(rows, arms)
+            if r["ended"] != "collapse-stop"
+        ]
+        entry = {
+            "size": size,
+            "batch": batch,
+            "arms": len(arms),
+            "running": len(running),
+            "verdict": "",
+            "best_lr": "",
+            "best_multiplier": None,
+            "outermost": None,
+            "next_multiplier": None,
+        }
+        if running:
+            entry["verdict"] = "still running"
+            out.append(entry)
+            continue
+        if not surviving:
+            entry["verdict"] = "every arm collapsed"
+            out.append(entry)
+            continue
+        best_value, best_arm = min(surviving, key=lambda pair: pair[0])
+        multipliers = [float(a["lr_multiplier"]) for a in arms]
+        best_multiplier = float(best_arm["lr_multiplier"])
+        entry["best_lr"] = best_arm["lr"]
+        entry["best_value"] = best_value
+        entry["best_multiplier"] = best_multiplier
+        entry["outermost"] = max(multipliers)
+        if best_multiplier >= max(multipliers):
+            entry["verdict"] = "calls for another rate"
+            entry["next_multiplier"] = round(best_multiplier * MULTIPLIER_STEP, 4)
+        else:
+            entry["verdict"] = "closed"
+        out.append(entry)
+    return out
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--arms", required=True, nargs="+",
+                    help="one or more derived arm inventories")
+    ap.add_argument("--runs", required=True,
+                    help="the directory holding the run output directories")
+    ap.add_argument("--logs", nargs="+",
+                    help="the run log trees; without them a collapse-stop cannot be "
+                         "told from an arm still running")
+    ap.add_argument("--arch", default="bert", choices=["bert"],
+                    help="bert only: the GPT-2 arms of this grid finished in 2026-11")
+    args = ap.parse_args(argv)
+
+    arms = read_arms(args.arms, args.arch)
+    curves, summary, missing = rows_for_bert(arms, args.runs, args.logs)
+    by_key = {(r["size"], str(r["batch"]), r["lr"]): r for r in summary}
+    with_output = [
+        a for a in arms if (a["size"], str(int(a["batch"])), a["lr"]) in by_key
+    ]
+
+    state = collections.Counter(r["ended"] for r in summary)
+    print(f"-- {len(arms)} {args.arch} arm(s) in the inventory --")
+    print(f"   reached budget   {state['budget']}")
+    print(f"   collapse-stopped {state['collapse-stop']}")
+    print(f"   running          {state['running']}")
+    print(f"   not started      {len(missing)}")
+
+    live = [r for r in summary if r["ended"] == "running"]
+    print(f"\n-- the {len(live)} arm(s) still running --")
+    if not live:
+        print("   (none)")
+    for row in sorted(live, key=lambda r: (r["size"], int(r["batch"]))):
+        arm = next(
+            a for a in arms
+            if (a["size"], str(int(a["batch"])), a["lr"])
+            == (row["size"], str(row["batch"]), row["lr"])
+        )
+        reached, planned = int(row["steps_reached"]), int(row["steps_planned"])
+        points = judged_series(curves, arm)
+        threshold = float(arm["degenerate_threshold"])
+        run = trailing_above(points, threshold)
+        warn = "" if run == 0 else f"   ** {run}/{COLLAPSE_RUN} above {threshold}"
+        print(f"   {row['size']:<6} b{row['batch']:<5} {row['lr']:>9}  "
+              f"{reached:>7}/{planned:<7} {reached / planned * 100:5.1f}%  "
+              f"best {float(row['best_value']):.6f} at {row['best_step']}{warn}")
+
+    print("\n-- cells, and what the 2026-12-01 rule says about each --")
+    verdicts = cell_verdict(with_output, by_key)
+    calls = [v for v in verdicts if v["verdict"] == "calls for another rate"]
+    for entry in verdicts:
+        if entry["verdict"] == "still running":
+            continue
+        tail = ""
+        if entry["next_multiplier"] is not None:
+            tail = (f"  -> multiplier {entry['next_multiplier']:g} "
+                    f"(best was {entry['best_multiplier']:g}, the outermost tried)")
+        best = f" best {entry['best_lr']}" if entry["best_lr"] else ""
+        print(f"   {entry['size']:<6} b{entry['batch']:<5} "
+              f"{entry['verdict']:<24}{best}{tail}")
+    unsettled = [v for v in verdicts if v["verdict"] == "still running"]
+    if unsettled:
+        names = ", ".join(f"{v['size']} b{v['batch']}" for v in unsettled)
+        print(f"   still running, not judged: {names}")
+
+    print(f"\n== {len(calls)} cell(s) call for another rate ==")
+    for entry in calls:
+        print(f"   {entry['size']} b{entry['batch']}: "
+              f"multiplier {entry['next_multiplier']:g} above {entry['best_lr']}")
+    if not calls:
+        print("   (none today)")
+    print("\nThis reads and does not act. Launching is a person's decision.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
