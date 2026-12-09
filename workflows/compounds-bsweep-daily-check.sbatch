@@ -28,7 +28,8 @@
 #               directive's additions live in separate files and both are needed
 #   RUNS        the directory holding the run output directories
 #   LOGS        space-separated run log trees; without them a collapse-stop cannot
-#               be told from an arm still running
+#               be told from an arm still running, and a spare segment's refusal
+#               cannot be told from a job that broke
 #   RECORDS     space-separated submission record TSVs, for job outcomes
 #   HANDLED     TSV of job ids already dealt with: `job_id<TAB>why`
 #
@@ -86,8 +87,17 @@ mkdir -p "$(dirname "${WATCH_FILE}")" workflows/slurm-logs
   for rec in ${RECORDS:-}; do [ -f "${rec}" ] && args+=(--record "${rec}"); done
   if [ "${#args[@]}" -gt 0 ]; then
     [ -n "${HANDLED:-}" ] && [ -f "${HANDLED}" ] && args+=(--handled "${HANDLED}")
+    # The same log trees LOGS names, and this check's own. A spare segment is only
+    # recognisable from the refusal its launcher printed, so the checker has to be
+    # given the directory that refusal landed in. Passing the submit directory's
+    # own workflows/slurm-logs alone looked right and found nothing: the arms are
+    # submitted from the run worktrees, and their logs are there, not here. Every
+    # one of the 34 refusals the check reported on 2026-12-09 was a spare.
+    for d in ${LOGS:-} workflows/slurm-logs; do
+      [ -d "${d}" ] && args+=(--logs "${d}")
+    done
     PYTHONPATH="${REPO}" "${PYTHON}" scripts/check_job_outcomes.py "${args[@]}" \
-        --logs workflows/slurm-logs 2>&1 | grep -vE "^\s*$" | head -60
+        2>&1 | grep -vE "^\s*$" | head -60
   else
     echo "   no record to check (set RECORDS)"
   fi

@@ -139,3 +139,72 @@ def test_a_spare_that_is_also_handled_is_counted_once(tmp_path, capsys, monkeypa
     assert "400001" not in handled_block
     assert "400002" in handled_block and "400002" not in actionable_block
     assert "400003" in actionable_block and "400003" not in handled_block
+
+
+# --- which refusals mean "nothing needed doing", and which mean "a run did not happen"
+
+def _log_with(tmp_path, job_id, text):
+    logs = tmp_path / "logs"
+    logs.mkdir(exist_ok=True)
+    (logs / f"arm-{job_id}.out").write_text(text, encoding="utf-8")
+    return str(logs)
+
+
+def test_the_three_spare_refusals_are_all_recognised(tmp_path):
+    """One sentence per refusal bert-grid.sbatch prints when a spare has no work.
+
+    The compounds grid printed all three on 2026-12-09 -- 23, 5 and 6 of them -- and
+    the third was not on the list, so six jobs headed the morning report.
+    """
+    cases = {
+        "500001": "REFUSING: the run already reached step 450000 of 450000, so there"
+                  " is nothing for this segment to do.\n",
+        "500002": "REFUSING: segment 1 (job 466820) ended COMPLETED, not TIMEOUT: it"
+                  " finished the run, so there is nothing to continue; EXTEND=1 is"
+                  " how a finished run is extended.\n",
+        "500003": "REFUSING: cannot tell which job ran segment 2 -- .../segments.log"
+                  " has no entry for it. Pass PREV_JOB=<job id> so its end state can"
+                  " be checked.\n",
+    }
+    for job_id, text in cases.items():
+        logs = _log_with(tmp_path, job_id, text)
+        assert K.refused_as_a_spare(job_id, [logs]), job_id
+
+
+def test_a_misconfigured_submission_is_not_called_a_spare(tmp_path):
+    """These say the run somebody asked for did not happen, so they need an answer.
+
+    CANCELLED is the one that matters most: after the 2026-10-21 stop the guard
+    refused every continuation of a cancelled run, and a list that swallowed those
+    would have said the grid was fine while none of it was moving.
+    """
+    cases = {
+        "500011": "REFUSING: segment 2 (job 400000) ended CANCELLED, not TIMEOUT:"
+                  " read its log before continuing.\n",
+        "500012": "REFUSING: EXTEND=1 but cfg.py has lr_scheduler_type=linear.\n",
+        "500013": "REFUSING: SEGMENT=1 asks to start from scratch, but out/ already"
+                  " holds 12 checkpoints.\n",
+        "500014": "REFUSING: SEGMENT=3 is a continuation, but out/ holds no"
+                  " checkpoint.\n",
+    }
+    for job_id, text in cases.items():
+        logs = _log_with(tmp_path, job_id, text)
+        assert not K.refused_as_a_spare(job_id, [logs]), job_id
+
+
+def test_a_log_in_none_of_the_given_trees_is_not_a_spare(tmp_path):
+    """The defect the daily check had: it passed a directory holding no run logs.
+
+    Every arm is submitted from its own run worktree and writes there, so the submit
+    directory's workflows/slurm-logs was empty of them. Nothing errored -- the
+    refusals simply went unseen, and 34 spares were reported as needing action.
+    """
+    logs = _log_with(tmp_path, "500021",
+                     "REFUSING: the run already reached step 450000 of 450000, so"
+                     " there is nothing for this segment to do.\n")
+    empty = tmp_path / "elsewhere"
+    empty.mkdir()
+    assert K.refused_as_a_spare("500021", [logs])
+    assert not K.refused_as_a_spare("500021", [str(empty)])
+    # given both, the one that holds the log decides
+    assert K.refused_as_a_spare("500021", [str(empty), logs])
