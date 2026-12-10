@@ -31,15 +31,32 @@ BENIGN = {"COMPLETED", "RUNNING", "PENDING", "COMPLETING", "TIMEOUT"}
 #: launcher refuses it. That is the spare doing its job, not a run that broke, and the
 #: molnl batch grid put 60 such rows in front of whatever actually went wrong.
 #:
-#: There are two refusals and both have to be here. bert-grid.sbatch checks the step
-#: count first ("the run already reached step N of N, so there is nothing for this
-#: segment to do") and the previous segment's state second ("it finished the run, so
-#: there is nothing to continue"). The first version of this list held only the second
-#: sentence, so the daily check reported 60 jobs to act on for three days running and
-#: every one of them was a spare.
+#: There are three refusals and all three have to be here. bert-grid.sbatch checks the
+#: step count first ("the run already reached step N of N, so there is nothing for this
+#: segment to do"), the previous segment's state second ("it finished the run, so
+#: there is nothing to continue"), and whether segments.log names the job that ran the
+#: previous segment third ("cannot tell which job ran segment N"). The first version of
+#: this list held only the second sentence, so the daily check reported 60 jobs to act
+#: on for three days running and every one of them was a spare; the third was added on
+#: 2026-12-09, when the compounds grid had six of them.
+#:
+#: The third one is benign because of how the spares are queued. Segments 2..n of an
+#: arm go into the queue together with segment 1. When segment 1 finishes the run
+#: inside its own wall clock, segment 2 refuses with the second sentence and writes no
+#: row to segments.log -- so segment 3 finds no row for segment 2 and refuses with the
+#: third. It is the same spare chain one link further along.
+#:
+#: Deliberately absent, and they stay absent: the refusals that say a submission was
+#: wrong rather than unnecessary. A config whose lr_scheduler_type does not allow
+#: EXTEND=1, a SEGMENT=1 pointed at an output that already holds checkpoints, a
+#: continuation with no checkpoint to continue from, and a previous segment that ended
+#: anything other than COMPLETED or TIMEOUT -- CANCELLED, after the 2026-10-21 stop,
+#: is the case this list must never swallow. In each the run somebody asked for did
+#: not happen.
 SPARE_SEGMENT = (
     "so there is nothing for this segment to do",
     "it finished the run, so there is nothing to continue",
+    "cannot tell which job ran segment",
 )
 
 
@@ -187,8 +204,8 @@ def main(argv=None) -> int:
             print(f"    {r['job_id']:>10s} {r['name'][:38]:38s} {r['state']:14s} "
                   f"{handled[r['job_id']]}")
     if spares:
-        print(f"\n  予備区間が「走り切ったので継ぐものが無い」と断った: {len(spares)} 件"
-              f"（対処は要らない）")
+        print(f"\n  継続ガードが予備区間を断った: {len(spares)} 件（対処は要らない）")
+        print("    走り切った／前の区間が走り切った／前の区間が segments.log に無い")
     if missing:
         print(f"\n  Slurm に記録が無い（古すぎる）: {len(missing)} 件 {missing[:8]}")
     if not actionable and not unknown:
