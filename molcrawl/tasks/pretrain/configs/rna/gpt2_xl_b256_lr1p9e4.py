@@ -40,6 +40,15 @@ early_stopping = False
 # 225 evaluation points, at the same block positions as every other batch
 # in the grid (§2).
 eval_interval = 5376
+# Write a checkpoint every 32256 iterations whether or not the validation
+# loss improved. Without this the only checkpoints are the improving ones,
+# and two things follow that cost this arm a whole segment each handover:
+# a segment that never improves leaves nothing to resume from, so the next
+# one restarts where this one did; and the per-rank RNG files are written
+# only on this path, so every rank resumes on rank 0's stream and all four
+# draw the same batches. 32256 is about a tenth of what one four-day segment
+# covers here, and a multiple of eval_interval, which the save is gated on.
+save_checkpoint_steps = 32256
 # nanoGPT writes ckpt.pt whenever the validation loss improves, which is what keeps
 # the reported minimum's weights (§4 of the extension directive); there is no save
 # interval to set.
