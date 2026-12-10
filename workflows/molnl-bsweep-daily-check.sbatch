@@ -12,6 +12,19 @@
 # today -- a launcher missing one environment variable -- would have been resubmitted
 # 112 times by a script that could not tell it was the same failure every time.
 #
+# LOGS is a space-separated list of run log trees. A spare segment -- a continuation
+# queued behind a run that then finished without it -- is only recognisable from the
+# refusal its launcher printed, so the checker has to be given the directory that
+# refusal landed in. The arms are submitted from the run worktrees and their logs are
+# there, not under this check's own checkout. Passing this check's workflows/slurm-logs
+# alone looked right and read 114 of the 126 logs: the other 12 were submitted from two
+# other worktrees, and every morning from 2026-12-05 to 2026-12-10 the check reported
+# five of them as needing action when all five were spares. The compounds check hit the
+# same thing on 2026-12-09 and was fixed the same way (PR #433).
+#
+# Leave LOGS unset and only this checkout's own tree is read, which is what the check
+# did before and is still right for a grid submitted from one place.
+#
 #   RECORD=<live submission record> OUT=<append-only log> \
 #     sbatch --begin=now+1day --export=ALL,RECORD=...,OUT=... \
 #            workflows/molnl-bsweep-daily-check.sbatch
@@ -57,8 +70,15 @@ OUTPUT_ROOT="${MODEL_OUTPUT_ROOT:-}"
   done
   echo
   echo "outcomes:"
-  "${PYTHON}" -I scripts/check_job_outcomes.py --record "${RECORD}" \
-      --logs workflows/slurm-logs 2>&1 | sed 's/^/  /'
+  # Every tree LOGS names, and this check's own. Said in the output rather than left
+  # to be reconstructed later: which trees were read decides what the verdict means.
+  args=(--record "${RECORD}")
+  read_dirs=()
+  for d in ${LOGS:-} workflows/slurm-logs; do
+    [ -d "${d}" ] && { args+=(--logs "${d}"); read_dirs+=("${d}"); }
+  done
+  echo "  log trees read: ${read_dirs[*]:-none}"
+  "${PYTHON}" -I scripts/check_job_outcomes.py "${args[@]}" 2>&1 | sed 's/^/  /'
 } >> "${OUT}"
 
 echo "=== appended one snapshot to ${OUT} @ $(date -Is) ==="
