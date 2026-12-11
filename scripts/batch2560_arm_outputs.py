@@ -56,7 +56,7 @@ and a run that recorded another effective batch than its config's is left out: i
 not train at that batch, whatever the config says now (the evaluation-set probes ran
 genome and rna configs at 640, for example). These are listed on stdout.
 
-``diagnostic`` is ``yes`` for a run whose path below its root matches the pattern
+``diagnostic`` is ``yes`` for a run whose directory name matches the pattern
 ``audit_checkpoint_metric_match.DIAGNOSTIC`` uses for runs that stand behind no result
 (smoke tests, throughput probes, aborted runs and the like). The row is kept; the
 column lets it be filtered out.
@@ -465,8 +465,9 @@ def build(runs, logs, configs, batch: int, any_seed: set, rungs: set) -> Result:
             "adopted": "yes" if (config.modality, config.framework, config.size, name)
             in rungs else "no",
         }
-        below = os.path.relpath(run.path, row["root"])
-        row["diagnostic"] = "yes" if DIAGNOSTIC.search(below) else "no"
+        # On the run's own name, as the audit applies it: on the whole path "tput"
+        # would match every "bert-output".
+        row["diagnostic"] = "yes" if DIAGNOSTIC.search(name) else "no"
         row["no_checkpoint_reason"] = None if adopted.checkpoint else \
             no_checkpoint_reason(config.framework, Path(run.path))
         for column, keys in SETTINGS:

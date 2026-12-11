@@ -6,8 +6,9 @@
 #SBATCH --output=workflows/slurm-logs/%x-%j.out
 #SBATCH --error=workflows/slurm-logs/%x-%j.out
 # Write the table of arms at one effective batch -- 2,560 unless ARM_OUTPUTS_BATCH says
-# otherwise -- (scripts/batch2560_arm_outputs.py) on a compute node. It reads configs and run directories and launches nothing; no GPU
-# is requested, but compute does not belong on the login node here.
+# otherwise -- (scripts/batch2560_arm_outputs.py) on a compute node. It reads configs,
+# run directories and Slurm logs and launches nothing; no GPU is requested, but
+# compute does not belong on the login node here.
 #
 #   sbatch --export=ALL,ARM_OUTPUTS_DIR=<dir>[,ARM_OUTPUTS_BATCH=2560][,ARM_OUTPUTS_SEARCH=<dir>] \
 #          workflows/batch2560-arm-outputs.sbatch

@@ -236,3 +236,8 @@ def test_the_file_is_named_for_the_batch_and_the_day_in_jst():
 
     late_utc = dt.datetime(2026, 12, 11, 16, 0, tzinfo=dt.timezone.utc)
     assert b.out_name(2560, late_utc) == "rt1-batch2560-arm-outputs-2026-12-12.tsv"
+
+
+def test_diagnostic_is_judged_on_the_run_name_not_on_bert_output(tmp_path):
+    result, _ = run_scene(tmp_path)
+    assert all(r["diagnostic"] == "no" for r in result.rows)
