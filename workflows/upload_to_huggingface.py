@@ -107,10 +107,12 @@ def detect_data_type(model_path: Path) -> Optional[str]:
         return "Protein"
     elif "genome" in path_str or "dna" in path_str:
         return "DNA/Genome"
-    elif "compound" in path_str or "molecule" in path_str or "smiles" in path_str:
-        return "Molecule/Compound"
+    # molecule_nat_lang before the compound test: its path contains "molecule",
+    # so testing it second would label every Molecule-NL model a compound model.
     elif "molecule_nat_lang" in path_str:
         return "Molecule-NL"
+    elif "compound" in path_str or "molecule" in path_str or "smiles" in path_str:
+        return "Molecule/Compound"
 
     return None
 
