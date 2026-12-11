@@ -1,6 +1,42 @@
-"""
-BERT-compatible tokenizer wrapper for RNA
-Wrap TranscriptomeTokenizer in a format compatible with BERT learning
+"""BERT-shaped wrapper around TranscriptomeTokenizer, for inspecting checkpoints.
+
+**This is not the tokenizer any rna model was trained with, it never has been,
+and it is not expected to become one.** Its callers are the ``test_checkpoint.py``
+smoke tests of bert, roberta, gpt2 and llama, plus the HuggingFace download test.
+Nothing under ``tasks/pretrain`` imports it, and nothing ever has -- checked over
+every branch in the history. (igarashi, 2026-12-10)
+
+Where the trained mapping comes from instead: the rna configs build their
+tokenizer inline, wrapping ``TranscriptomeTokenizer().gene_token_dict`` in a
+WordLevel model (``tasks/pretrain/configs/rna/bert_small.py``). That code is from
+2025-04-30 and this file from 2025-11-04, so there was never a handover between
+them; the two have run side by side from the start.
+
+The vocabulary here is not that mapping, and the way it differs is not the way
+the code below reads:
+
+  The gene ids agree with training, by accident. ``__init__`` means to offset
+  every id by 5, but the offset is guarded by ``isinstance(token_id, int)`` and
+  ``token_dictionary.pkl`` stores numpy ``int16`` for the genes. 25,424 of its
+  25,426 values fail that test and pass through unchanged.
+
+  ``<pad>`` and ``<mask>`` are the two values that do pass, and they move to 5
+  and 6 -- away from the 0 and 1 the corpus uses.
+
+  Ids 0 to 4 are then claimed by ``[PAD]``, ``[UNK]``, ``[CLS]``, ``[SEP]`` and
+  ``[MASK]``, which the corpus does not contain. In training those five ids are
+  the document separator, the mask token, and the genes ENSG00000000003,
+  ENSG00000000005 and ENSG00000000419.
+
+So do not tokenize with this anything a pretrained rna model will read. The table
+that was distributed to downstream work is ``rna-gene-token-table.tsv`` of
+report/rna-small-handoff-2026-12-10 (rna-order-2026-12-10 item 3), and
+``tests/unit/test_rna_small_handoff.py`` pins the difference described above.
+
+The name is shared with ``data/protein_sequence/utils/bert_tokenizer.py``, and
+there the equivalent function *is* the training tokenizer -- its configs call
+``create_bert_protein_tokenizer()`` directly. The name does not tell you which
+kind you are holding; this note does.
 """
 
 from __future__ import annotations
@@ -242,8 +278,11 @@ class BertRnaTokenizer:
 
 
 def create_bert_rna_tokenizer(**kwargs) -> BertRnaTokenizer:
-    """
-    Create a BERT-compatible RNA tokenizer
+    """Build the checkpoint-inspection tokenizer. Not the one rna trained with.
+
+    See this module's docstring: the ids this returns disagree with the corpus at
+    ``<pad>``, ``<mask>`` and at 0 to 4, so a sequence tokenized here is not what a
+    pretrained rna model reads.
 
     Returns:
         BertRnaTokenizer instance
