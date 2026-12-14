@@ -166,7 +166,19 @@ def collapse_at(series, floor):
 
 
 def rows_for(arms, root, floor):
-    curves, summary, missing = [], [], []
+    """Curves, one summary row per arm that ran, and the two kinds of arm that did not.
+
+    An arm with no series is one of two different things, and 2026-12-14's item 1 is
+    that they must not be reported as one. ``held`` is an arm the staged search
+    stopped: the rate below was derived before the rate above had been measured, the
+    measurement came back not lower, and the rule ended the search there. It will
+    never run, and the grid is finished with it absent. ``missing`` is an arm that is
+    simply not there, which is the thing this pass has to keep failing on.
+
+    Reading it from the inventory's own column rather than from a list here keeps the
+    two files from drifting: the arm that carries the reason is the arm that is held.
+    """
+    curves, summary, missing, held = [], [], [], []
     for arm in arms:
         path = run_dir(root, arm)
         reader = bert_series if arm["arch"] == "bert" else gpt2_series
@@ -174,7 +186,7 @@ def rows_for(arms, root, floor):
         metric = arm["judge_metric"]
         series = judged(points, metric)
         if not series:
-            missing.append((arm, path))
+            (held if arm.get("not_launched") else missing).append((arm, path))
             continue
         batch = int(arm["batch"])
         planned = int(arm["steps"])
@@ -208,7 +220,7 @@ def rows_for(arms, root, floor):
             "collapse_rows": hit * batch if hit is not None else "",
             "source": source,
         })
-    return curves, summary, missing
+    return curves, summary, missing, held
 
 
 def print_arms(summary):
@@ -288,12 +300,16 @@ def main(argv=None) -> int:
                          "provenance is not in the file cannot be checked later")
 
     arms = read_arms(args.arms, args.arch)
-    curves, summary, missing = rows_for(arms, args.root, args.floor)
+    curves, summary, missing, held = rows_for(arms, args.root, args.floor)
     print(f"=== {len(arms)} arm(s) in the inventory; {len(summary)} read, "
+          f"{len(held)} stopped by the staged search, "
           f"{len(missing)} without a readable series ===")
     for arm, path in missing:
         print(f"  ** nothing to read for {arm['arch']} {arm['size']} batch "
               f"{arm['batch']} lr {arm['lr']}: {path}")
+    for arm, _ in held:
+        print(f"  -- not launched: {arm['arch']} {arm['size']} batch {arm['batch']} "
+              f"lr {arm['lr']} (x{arm['lr_multiplier']}) -- {arm['not_launched']}")
     if summary:
         print_arms(summary)
         print_tables(summary, args.band)
@@ -334,10 +350,19 @@ def main(argv=None) -> int:
             "collapsed = yes on a non-finite value anywhere, or on a value after the "
             "minimum at or above the arm's own first evaluation point; " + floor_note,
             "collapse_step and collapse_rows are the first such point",
-        ],
+        ] + ([
+            f"{len(held)} arm(s) of the inventory have no row here because the staged "
+            f"search stopped before them: " + "; ".join(
+                f"{a['arch']} {a['size']} b{a['batch']} x{a['lr_multiplier']}"
+                for a, _ in held) + ". The reason each one stopped is in the arm "
+            "inventory's not_launched column",
+        ] if held else []),
     }))
     print(f"\n{len(curves)} curve rows -> {args.curves_out}")
     print(f"{len(summary)} arm rows -> {args.summary_out}")
+    # Only a genuinely absent arm fails the pass. An arm the staged search stopped is
+    # a finished decision, and failing on it would make every later run of a closed
+    # grid record a failure and fire the failure recorder behind it.
     return 0 if not missing else 1
 
 
