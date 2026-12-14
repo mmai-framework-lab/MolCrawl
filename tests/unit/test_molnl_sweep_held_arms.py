@@ -90,3 +90,23 @@ def test_the_declared_marks_name_arms_that_exist():
     marked = [r for r in rows if r["not_launched"]]
     assert len(marked) == len(arms.NOT_LAUNCHED_BY_RULE)
     assert all(r["size"] == "small" and r["arch"] == "bert" for r in marked)
+
+
+def test_the_mark_check_is_clean_in_both_derivations(capsys):
+    """The six arms belong to the 2026-11-30 downward extension.
+
+    A derivation that was not asked for that extension does not contain them. Faulting
+    it for their absence failed the 68-arm derivation's own check (job 551322), which
+    is a defect in the check and not in the inventory, so both are pinned here.
+    """
+    arms = _load("molnl_batch_sweep_arms")
+    base = arms.arms("adopted-1124")
+    assert arms.check(base, "adopted-1124") == 0
+    capsys.readouterr()
+    assert [r for r in base if r["not_launched"]] == []
+
+    full = arms.arms("adopted-1124", extension=True, extend_down=True,
+                     extend_up=True, extend_down_1207=True)
+    assert arms.check(full, "adopted-1124") == 0
+    out = capsys.readouterr().out
+    assert "ok marked arms      6 (declared 6)" in out

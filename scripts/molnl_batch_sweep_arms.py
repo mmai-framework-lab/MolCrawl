@@ -1075,19 +1075,29 @@ def check(rows, which_set: str) -> int:
     # catches: the mark would silently do nothing and the summary would go back to
     # reporting the arm as missing.
     print("\n  --- arms the staged search stopped (2026-12-14, item 1) ---")
+    #: The six arms live in the 2026-11-30 downward extension. A derivation that was
+    #: not asked for that extension does not contain them, and must not be faulted for
+    #: their absence -- the base 68-arm derivation is checked on its own terms.
+    widened = {(r["arch"], r["size"], int(r["batch"])) for r in rows
+               if r["origin"] == "extend-down-1130-lr"}
+    declared = {k: v for k, v in NOT_LAUNCHED_BY_RULE.items() if k[:3] in widened}
     marked = [r for r in rows if r["not_launched"]]
     keys = {(r["arch"], r["size"], int(r["batch"]), float(r["lr_multiplier"]))
             for r in marked}
-    unmatched = sorted(k for k in NOT_LAUNCHED_BY_RULE if k not in keys)
+    unmatched = sorted(k for k in declared if k not in keys)
     for key in unmatched:
         problems += 1
         print(f"  ** {key[0]} {key[1]} batch {key[2]} x{key[3]}: the inventory has no "
               f"such arm, so the mark would do nothing")
-    ok = len(marked) == len(NOT_LAUNCHED_BY_RULE)
+    ok = len(marked) == len(declared)
     if not ok:
         problems += 1
-    print(f"  {'ok' if ok else '**'} marked arms      {len(marked)} "
-          f"(declared {len(NOT_LAUNCHED_BY_RULE)})")
+    if not declared and not marked:
+        print("  ok marked arms      0 (this derivation does not carry the "
+              "2026-11-30 downward extension the six arms belong to)")
+    else:
+        print(f"  {'ok' if ok else '**'} marked arms      {len(marked)} "
+              f"(declared {len(declared)})")
     for row in sorted(marked, key=lambda r: (r["size"], int(r["batch"]),
                                              -float(r["lr_multiplier"]))):
         print(f"     {row['size']} b{row['batch']} x{row['lr_multiplier']} "
