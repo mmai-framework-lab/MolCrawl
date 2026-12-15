@@ -1,0 +1,478 @@
+# common	Shared machinery: submission, watching, environment, tests	共通の仕組み: 投入・見張り・環境・テスト
+workflows/common_functions.sh	Shell functions the older `0x-*.sh` and `eval-*.sh` scripts source: input-root check, GPU selection, background launch.	旧来の `0x-*.sh` と `eval-*.sh` が読み込む共通関数。入力ルートの確認、GPU の選択、バックグラウンド起動
+workflows/sbatch-watched.sh	Submit a job in place of plain `sbatch`: records the job ID and chains a failure recorder behind it.	素の `sbatch` の代わりに使う投入口。ジョブ ID を記録し、失敗を記録するジョブを後ろにつなぐ
+workflows/on-job-failure.sbatch	The failure recorder `sbatch-watched.sh` chains; writes down that a watched job ended badly.	`sbatch-watched.sh` がつなぐ失敗記録用ジョブ。見張り対象が異常終了したことを書き残す
+scripts/check_job_outcomes.py	Read back from Slurm how the jobs in a submission record ended.	投入記録にあるジョブがどう終わったかを Slurm から読み戻す
+workflows/slurm_submit.sh	Wrap any workflow shell script as one Slurm job.	任意のワークフロー用シェルスクリプトを 1 本の Slurm ジョブとして投入
+scripts/run_progress.py	Progress of running HF Trainer jobs, from the step counter, the clock and Slurm.	走行中の HF Trainer ジョブの進捗を、step 数・時刻・Slurm から表示
+workflows/netrun/netrun.sh	Run one command with a working DNS resolver, for jobs that download something.	名前解決が効く状態で 1 コマンドを実行。ダウンロードを伴うジョブ用
+workflows/unit-tests.sbatch	Run the unit tests on a compute node; `TESTS` narrows the selection.	単体テストを計算ノードで実行。`TESTS` で対象を絞れる
+workflows/run-unit-tests.sbatch	Same job as `unit-tests.sbatch`, written separately; requests no GPU.	`unit-tests.sbatch` と同じ用途で別に書かれたもの。GPU を要求しない
+workflows/ci-unit-tests.sbatch	Run `tests/unit` with the package versions CI pins, given as `MOLCRAWL_PYTHON`.	CI が固定している版のパッケージ（`MOLCRAWL_PYTHON` で渡す）で `tests/unit` を実行
+workflows/signal-delivery-probe.sbatch	Check which process receives Slurm's `--signal` when `torchrun` is started without `srun`.	`srun` を使わず `torchrun` を起動したとき、Slurm の `--signal` がどのプロセスに届くかの確認
+workflows/00-first.sh	First-time setup: conda channels, environment, editable install.	初回の環境構築。conda チャンネル、環境作成、パッケージの導入
+workflows/reboot-cause-check.sh	Collect evidence for why a machine rebooted unexpectedly.	意図しない再起動の原因を探るための証跡収集
+# prep	Data preparation (download, tokenize, pack)	データ準備（取得・トークン化・詰め込み）
+workflows/01-compounds_prepare.sh	compounds: prepare the OrganiX13 corpus.	compounds: OrganiX13 コーパスの準備
+workflows/01-compounds_chembl-prepare.sh	compounds: download ChEMBL 36 and prepare it for fine-tuning.	compounds: ChEMBL 36 を取得し、ファインチューニング用に準備
+workflows/01-compounds_guacamol-prepare.sh	compounds: download the GuacaMol benchmark SMILES.	compounds: GuacaMol ベンチマークの SMILES を取得
+workflows/01-genome_sequence-prepare.sh	genome: download RefSeq and prepare it.	genome: RefSeq を取得して準備
+workflows/01-genome_sequence-prepare-local.sh	genome: the same preparation from a FASTA already on disk.	genome: 手元にある FASTA から同じ準備を実施
+workflows/01-genome_sequence-prepare-local-slurm.sh	genome: the tokenize step split by species range, so several jobs can share it.	genome: トークン化の段を生物種の範囲で分割し、複数ジョブで分担
+workflows/01-genome_sequence_clinvar-prepare.sh	genome: prepare the ClinVar fine-tuning data.	genome: ClinVar のファインチューニング用データの準備
+workflows/01-molecule_nat_lang-prepare.sh	molnl: prepare SMolInstruct.	molnl: SMolInstruct の準備
+workflows/01-molecule_nat_lang_mol_instructions-prepare.sh	molnl: download Mol-Instructions and prepare it.	molnl: Mol-Instructions を取得して準備
+workflows/01-protein_sequence-prepare.sh	protein: prepare UniRef50.	protein: UniRef50 の準備
+workflows/01-protein_sequence_proteingym-prepare.sh	protein: download ProteinGym v1.3 DMS substitutions for fine-tuning.	protein: ProteinGym v1.3 の DMS 置換データをファインチューニング用に取得
+workflows/01-rna-prepare.sh	rna: prepare CELLxGENE.	rna: CELLxGENE の準備
+workflows/01-rna_celltype-prepare.sh	rna: download the Geneformer cell-type annotation set for fine-tuning.	rna: Geneformer の細胞種注釈データをファインチューニング用に取得
+workflows/02-{genome_sequence,molecule_nat_lang,protein_sequence,rna}-prepare-gpt2.sh	Turn one modality's prepared data into the GPT-2 training dataset (runs that modality's `prepare_gpt2`).	各モダリティの準備済みデータを GPT-2 用の学習データに変換（モダリティごとの `prepare_gpt2` を実行）
+workflows/02-{genome_sequence,molecule_nat_lang,protein_sequence}-prepare-gpt2-slurm.sh	The same step as a Slurm job, written for the rebuild without the 50k-row cap.	同じ処理の Slurm 版。5 万行の上限を外した作り直しのために作成
+workflows/02-compounds-prepare-gpt2.sh	compounds: the GPT-2 dataset from GuacaMol SMILES.	compounds: GuacaMol の SMILES から GPT-2 用データを作成
+workflows/02-compounds_organix13-prepare-gpt2.sh	compounds: the GPT-2 dataset from the OrganiX13 corpus.	compounds: OrganiX13 コーパスから GPT-2 用データを作成
+scripts/run_phase1_2_training_ready_v4_packed.py workflows/compounds-v4-packed.sbatch	compounds: the current training data, SMILES packed into 1,024-token blocks.	compounds: 現行の学習データ。SMILES を 1,024 トークンのブロックに詰めて作成
+scripts/run_phase1_1_combine_all_v3.py	compounds: combine the raw sources into one OrganiX13 parquet, duplicates removed.	compounds: 元データを 1 つの OrganiX13 parquet に統合（重複除去あり）
+workflows/molnl-prepare-shuffled-corpus.sbatch	molnl: rebuild the packed corpus with records shuffled before packing.	molnl: 詰め込みの前にレコードを並べ替えてコーパスを作り直し
+scripts/rna_pack_to_bin.py	rna: write a training split as one flat uint16 memmap file.	rna: 学習用の分割を uint16 の memmap ファイル 1 本に変換
+workflows/genome-bert-1024-prep.sbatch	genome: rebuild the BERT dataset at a 1,024-token window.	genome: 1,024 トークンの窓で BERT 用データを作り直し
+scripts/build_genome_bert_from_gpt2.py workflows/genome-bert-from-gpt2.sbatch	genome: derive the BERT dataset from the GPT-2 one instead of cutting windows again.	genome: 窓を切り直さず、GPT-2 用データから BERT 用データを導出
+scripts/rerun_phase4_subset_arrow.py	genome: redo only the parquet-to-Arrow step for the 21 subsets, with the shuffled split.	genome: 21 サブセットについて parquet→Arrow の段だけを、並べ替えた分割でやり直し
+scripts/train_shared_tokenizer_r3.py	genome: train the shared tokenizer on its own, watching memory.	genome: 共通トークナイザの学習を単独で実行（メモリ監視つき）
+scripts/make_packed_slices_128.py	compounds comparison data: packed 1,024 blocks cut into 128-token rows.	compounds の比較用データ: 1,024 のブロックを 128 トークンの行に切り分け
+scripts/make_single_molecule_1024.py	compounds comparison data: one molecule per row, padded to 1,024.	compounds の比較用データ: 1 行 1 分子、1,024 まで pad
+scripts/make_single_protein_1024.py	protein comparison data: one protein per 1,024 block.	protein の比較用データ: 1,024 のブロックに 1 タンパク質
+workflows/bert-prepare-tokenizer.sbatch	Write a modality's custom tokenizer once, before many runs start at the same time.	多数の run を同時に始める前に、独自トークナイザを 1 度だけ書き出し
+workflows/convert_molecule_nat_lang_to_arrow.sh	molnl: convert the tokenized parquet into split Arrow files.	molnl: トークン化済み parquet を分割済みの Arrow に変換
+workflows/create_sample_vocab.sh	Write a small sample SMILES vocabulary file.	見本用の小さな SMILES 語彙ファイルを作成
+# zinc	ZINC-22 acquisition	ZINC-22 の取得
+scripts/zinc22_tranche_inventory.py workflows/zinc22-inventory.sbatch	1. List every 2D tranche file with its size; downloads nothing.	1. 2D の tranche ファイルを大きさつきで一覧化。取得はしない
+scripts/zinc22_fetch.py workflows/zinc22-fetch.sbatch	2. Fetch the files in that list; resumable.	2. 一覧にあるファイルを取得。途中から再開可能
+scripts/zinc22_reconcile.py	3. Check the fetched tree against the list.	3. 取得結果を一覧と照合
+scripts/zinc22_verify_gzip.py workflows/zinc22-verify-gzip.sbatch	4. Read every file to its end to find broken transfers.	4. 全ファイルを末尾まで読み、壊れた転送を検出
+scripts/zinc22_prepare.py workflows/zinc22-prepare.sbatch	5. Tokenize and pack each file into a shard.	5. ファイルごとにトークン化し、詰め込んでシャードを作成
+scripts/zinc22_assemble.py workflows/zinc22-assemble.sbatch	6. Assign each packed block to train, valid or test.	6. 詰めたブロックを train・valid・test に割り当て
+scripts/zinc22_manifest.py	7. Write one manifest describing the corpus that was built.	7. できあがったコーパスの内容を 1 つの manifest に記録
+scripts/profile_smiles_corpus.py workflows/profile-smiles-corpus.sbatch	What a SMILES corpus loses at each filter the ZINC-22 order specifies.	ZINC-22 の指示にある各フィルタで SMILES コーパスから何件落ちるかの集計
+# persize	One script per model size (the original launchers)	モデルサイズごとの学習スクリプト（初期からの起動用）
+workflows/03a-compounds-train-gpt2-{small,medium,large,xl}.sh	Pretrain compounds GPT-2.	compounds GPT-2 の事前学習
+workflows/03a-{genome_sequence,molecule_nat_lang,protein_sequence,rna}-train-{small,medium,large,xl}.sh	Pretrain GPT-2 for the named modality.	名前にあるモダリティの GPT-2 の事前学習
+workflows/03a-{genome_sequence,molecule_nat_lang,protein_sequence}-train-small-extend.sh	Pretrain GPT-2 small with the `gpt2_small_extend` config.	`gpt2_small_extend` の config による GPT-2 small の事前学習
+workflows/03a-genome_sequence-train-gpt2-small-subset.sh	Pretrain genome GPT-2 small on one of the species subsets.	生物種サブセット 1 つでの genome GPT-2 small の事前学習
+workflows/03b-genome_sequence-train-wandb-small.sh	Pretrain genome GPT-2 small with Weights & Biases logging on.	Weights & Biases の記録を有効にした genome GPT-2 small の事前学習
+workflows/03c-{compounds,molecule_nat_lang,protein_sequence,rna}-train-bert-{small,medium,large}.sh	Pretrain BERT for the named modality.	名前にあるモダリティの BERT の事前学習
+workflows/03c-genome_sequence-train-bert-{small,medium,large,xl}.sh	Pretrain genome BERT.	genome BERT の事前学習
+workflows/03c-genome_sequence-train-bert-small-subset.sh	Pretrain genome BERT small on one of the species subsets.	生物種サブセット 1 つでの genome BERT small の事前学習
+workflows/03d-genome_sequence-train-dnabert2-{small,medium,large}.sh	Pretrain DNABERT-2 on genome sequence.	ゲノム配列での DNABERT-2 の事前学習
+workflows/03e-protein_sequence-train-esm2-{small,medium,large}.sh	Pretrain ESM-2 on protein sequence.	タンパク質配列での ESM-2 の事前学習
+workflows/03g-compounds-train-chemberta2-{small,medium,large}.sh	Pretrain ChemBERTa-2 on SMILES.	SMILES での ChemBERTa-2 の事前学習
+workflows/03h-{compounds,genome_sequence,molecule_nat_lang,protein_sequence}-train-llama-{small,medium,large}.sh	Pretrain Llama for the named modality.	名前にあるモダリティの Llama の事前学習
+workflows/03h-{genome_sequence,molecule_nat_lang,protein_sequence}-train-llama-xl.sh	Pretrain Llama xl for the named modality.	名前にあるモダリティの Llama xl の事前学習
+workflows/03h-{molecule_nat_lang,protein_sequence}-train-llama-small-extend.sh	Pretrain Llama small with the extended-schedule config.	延長版の config による Llama small の事前学習
+workflows/03i-{compounds,genome_sequence,molecule_nat_lang,protein_sequence,rna}-train-roberta-{small,medium,large}.sh	Pretrain RoBERTa for the named modality.	名前にあるモダリティの RoBERTa の事前学習
+workflows/03a-compounds_chembl-train-gpt2-{small,medium,large,xl}.sh workflows/03c-compounds_chembl-train-bert-{small,medium,large}.sh	Fine-tune compounds GPT-2 / BERT on ChEMBL.	compounds GPT-2・BERT の ChEMBL でのファインチューニング
+workflows/03a-compounds_guacamol-train-{small,medium,large,xl}.sh workflows/03c-compounds_guacamol-train-bert-{small,medium,large}.sh	Fine-tune compounds GPT-2 / BERT on GuacaMol.	compounds GPT-2・BERT の GuacaMol でのファインチューニング
+workflows/03a-genome_sequence_clinvar-train-gpt2-{small,medium,large,xl}.sh workflows/03c-genome_sequence_clinvar-train-bert-{small,medium,large}.sh	Fine-tune genome GPT-2 / BERT on ClinVar.	genome GPT-2・BERT の ClinVar でのファインチューニング
+workflows/03a-molecule_nat_lang_mol_instructions-train-{small,medium,large,xl}.sh workflows/03c-molecule_nat_lang_mol_instructions-train-bert-{small,medium,large}.sh	Fine-tune molnl GPT-2 / BERT on Mol-Instructions.	molnl GPT-2・BERT の Mol-Instructions でのファインチューニング
+workflows/03a-protein_sequence_proteingym-train-gpt2-{small,medium,large,xl}.sh workflows/03c-protein_sequence_proteingym-train-bert-{small,medium,large}.sh	Fine-tune protein GPT-2 / BERT on ProteinGym DMS.	protein GPT-2・BERT の ProteinGym DMS でのファインチューニング
+workflows/03a-rna_celltype-train-gpt2-{small,medium,large,xl}.sh workflows/03c-rna_celltype-train-bert-{small,medium,large}.sh	Fine-tune rna GPT-2 / BERT on the Geneformer cell-type set.	rna GPT-2・BERT の Geneformer 細胞種データでのファインチューニング
+workflows/debug_protein_bert.sh	Troubleshooting checks for protein BERT training.	protein BERT の学習がうまくいかないときの確認
+# bert	BERT launchers shared across modalities	複数モダリティ共通の BERT 学習スクリプト
+workflows/bert-grid.sbatch	**The main BERT launcher.** Runs one segment of one arm for rna, protein, compounds or molnl; checks before resuming that the checkpoint belongs to the same schedule.	**BERT 学習の主力。** rna・protein・compounds・molnl の 1 arm の 1 区間を実行。再開の前に checkpoint が同じ日程のものかを確認
+workflows/submit-bert-grids.sh	Submit the 30 BERT grid arms of 2026-09-17 and the 2 precision-check runs.	2026-09-17 の BERT Grid 30 arm と精度確認 2 本を投入
+scripts/verify_bert_grid_launch.py	Check those 32 runs against the order before submission.	上の 32 本を投入前に指示と照合
+workflows/bert-eval-only.sbatch	Evaluate one existing checkpoint the way the grid does; no training.	既存の checkpoint 1 つを Grid と同じ方法で評価。学習はしない
+workflows/bert-precision-check.sbatch	Compare fp32 and bf16 loss on rna BERT small.	rna BERT small での fp32 と bf16 の loss の比較
+workflows/bert-tput-arm.sbatch	Measure the step time of one BERT execution setting.	BERT の実行設定 1 つについて 1 step の所要時間を測定
+workflows/bert-crossdoc-probe.sbatch	Test whether attention crossing document boundaries in a packed block matters (compounds BERT small).	詰めたブロックの中で文書の境目をまたぐ attention が影響するかの試験（compounds BERT small）
+scripts/bert_grid_summary.py scripts/plot_grid_analysis.py workflows/bert-grid-analysis.sbatch	Reduce the BERT grid to one row per run, then draw best value and best rate against size.	BERT Grid を 1 run 1 行にまとめ、最良値や最良の学習率とサイズの関係を作図
+scripts/plot_grid_lr_boundary_fits.py workflows/grid-lr-boundary-fits.sbatch	Draw the learning rate at which training collapses against model size, fitted with and without xl.	学習が崩壊する学習率とモデルサイズの関係を作図（xl を含む場合と除く場合）
+scripts/early_stopping_probe.py workflows/early-stopping-probe.sbatch	Check that early stopping fires where its rule says, for GPT-2 and BERT.	早期停止が規則どおりの位置で発火するかを GPT-2 と BERT で確認
+scripts/extension_scheduler_rewrite.py	Rewrite a checkpoint's `scheduler.pt` to the schedule an extension will run.	checkpoint の `scheduler.pt` を、延長後の日程に書き換え
+scripts/probe_extend_resume_scheduler.py workflows/probe-extend-resume-scheduler.sbatch	Measure what resuming a BERT extension actually restores.	BERT の延長を再開したとき、実際に何が復元されるかの実測
+scripts/verify_resume_optimizer_state.py workflows/molnl-verify-resume-moments.sbatch	Check whether a resumed run restored the optimizer's moments or started from zero.	再開した run が optimizer のモーメントを復元したか、0 から始めたかの確認
+# compounds	compounds	compounds
+workflows/compounds-ladder-{bert,gpt2}.sbatch	Train one size of the compounds size series at global batch 2,560.	compounds のサイズ系列の 1 サイズを、グローバルバッチ 2,560 で学習
+workflows/compounds-gpt2-grid.sbatch	**Current GPT-2 launcher.** One arm, every value taken from its config.	**現行の GPT-2 用。** 1 arm を実行し、値はすべて config から取得
+workflows/compounds-lr-sweep.sbatch	Earlier GPT-2 learning-rate sweep; passes the rate on the command line, so the config does not record it.	以前の GPT-2 学習率走査。学習率をコマンドラインで渡すため、config に値が残らない
+workflows/compounds-seed-variance.sbatch	Repeat one GPT-2 size with only the seed changed.	GPT-2 の 1 サイズを seed だけ変えて反復
+workflows/submit-compounds-bert-grid.sh	Submit the 13 BERT runs of 2026-09-30 (size grid and seed replicates).	2026-09-30 の BERT 13 本（サイズ別の Grid と seed 違いの反復）を投入
+workflows/submit-compounds-gpt2-seedvar.sh	Submit three GPT-2 large runs that differ only in the seed.	seed だけが違う GPT-2 large 3 本を投入
+scripts/compounds_seedvar_spread.py workflows/compounds-seedvar-spread.sbatch	Spread of the end-of-run rise across those three runs.	上の 3 本での、終盤の上昇幅のばらつき
+workflows/compounds-seed-ext45k.sbatch	Set up the 45,000-step output directories from the 30,000-step ones. (Seeds directories; not a random seed.)	30,000 step の出力から 45,000 step 用の出力先を用意（名前の seed は乱数の種ではない）
+scripts/compounds_trainval_curve_tsv.py workflows/compounds-trainval-curve.sbatch	One train/validation curve table for BERT, steps 1 to 45,000, over the three stages.	BERT の 3 段をつないだ 1〜45,000 step の train・valid 曲線の表
+scripts/compounds_batch_sweep_arms.py workflows/compounds-batch-sweep-arms.sbatch	Batch-size grid: derive the arms and check the order's own tables.	バッチサイズ Grid: arm を導出し、指示書の表と照合
+scripts/compounds_batch_sweep_added_arms.py workflows/compounds-batch-sweep-added-arms.sbatch	Batch-size grid: derive the arms added by the 2026-11-27b order.	バッチサイズ Grid: 2026-11-27b の指示で追加された arm を導出
+scripts/compounds_batch_sweep_configs.py	Batch-size grid: write the configs from the derived arms.	バッチサイズ Grid: 導出した arm から config を作成
+workflows/compounds-stage2-preflight.sbatch	Batch-size grid: tests, linter and a dry run before a stage is submitted.	バッチサイズ Grid: 段の投入前に行うテスト・linter・空撃ち
+workflows/submit-compounds-batch-sweep.sh	Batch-size grid: submit the arms from the inventory.	バッチサイズ Grid: 一覧から arm を投入
+scripts/compounds_daily_snapshot.py workflows/compounds-bsweep-daily-check.sbatch	Batch-size grid: the unattended daily check; reports only, never acts.	バッチサイズ Grid: 無人の日次チェック。報告のみで、投入や停止はしない
+scripts/compounds_batch_sweep_progress.py workflows/compounds-batch-sweep-progress.sbatch	Batch-size grid: how far each arm has got.	バッチサイズ Grid: 各 arm の到達 step
+scripts/compounds_batch_sweep_manifests.py workflows/compounds-batch-sweep-manifests.sbatch	Batch-size grid: compare each run's `run_manifest.json` with the plan.	バッチサイズ Grid: 各 run の `run_manifest.json` を計画と照合
+scripts/compounds_batch_sweep_curves.py workflows/compounds-batch-sweep-curves.sbatch	Batch-size grid: the loss-curve table and the per-arm summary.	バッチサイズ Grid: loss 曲線の表と arm ごとの集計
+scripts/compounds_batch_sweep_cells.py workflows/compounds-batch-sweep-cells.sbatch	Batch-size grid: the per-cell table, including where the best rate sat in its range.	バッチサイズ Grid: cell ごとの表。最良の学習率が試した範囲のどこにあったかを含む
+scripts/compounds_batch_sweep_spread.py	Batch-size grid: how far apart the batch sizes are at equal fractions of the budget.	バッチサイズ Grid: 予算の同じ割合の時点で、バッチサイズ間にどれだけ差があるか
+scripts/compounds_reval_points.py workflows/compounds-reval-points.sbatch	Choose the checkpoints the batch-2,560 arms are re-measured at, and collect the results.	バッチ 2,560 の arm を測り直す checkpoint を選び、結果を回収
+workflows/submit-compounds-reval.sh	Submit that re-measurement, one job per point.	上の測り直しを 1 点 1 ジョブで投入
+scripts/compounds_ladder_table.py workflows/compounds-ladder-table.sbatch	The size-series table, read from the run directories.	サイズ系列の表を run の出力から作成
+scripts/build_loss_curve_tsv.py workflows/compounds-loss-curves.sbatch	Train and validation loss, one row per evaluation point.	train・valid の loss を 1 評価点 1 行で集計
+scripts/build_compounds_curve_tsv.py workflows/compounds-curve-tsv.sbatch	Every compounds loss curve, BERT and GPT-2, in one table.	compounds の loss 曲線を BERT・GPT-2 とも 1 つの表に集約
+scripts/collect_compounds_gpt2_runs.py workflows/collect-compounds-gpt2-runs.sbatch	List every GPT-2 run and its evaluation points, from the logs.	GPT-2 の全 run と評価点を log から一覧化
+scripts/compounds_downstream_eval.py workflows/compounds-downstream-eval.sbatch	Downstream evaluation: probes on frozen representations.	下流評価。凍結した表現に対するプローブ
+scripts/compounds_downstream_table.py workflows/compounds-downstream-table.sbatch	Collect those results into one table.	上の結果を 1 つの表に集約
+scripts/fetch_tdc_eval_sets.py workflows/fetch-tdc-eval-sets.sbatch	Fetch the TDC sets the downstream evaluation reads.	下流評価で使う TDC のデータを取得
+workflows/tdc-env.sbatch	Build the separate environment TDC needs.	TDC 用の別環境を構築
+scripts/measure_eval_train_overlap.py scripts/measure_pack_adjacency_similarity.py workflows/compounds-corpus-audit.sbatch	Two corpus audits: overlap of evaluation sets with the corpus, and similarity of molecules sharing a block.	コーパスの監査 2 件。評価データとの重なりと、同じブロックに入る分子どうしの類似度
+scripts/map_corpus_source_ranges.py workflows/compounds-corpus-structure.sbatch	Which source each region of the corpus came from; the job also fits the n-gram baselines.	コーパスの各区間がどの元データ由来かの特定。ジョブは n-gram 基準線の計算も実施
+scripts/measure_clm_ngram_baselines.py workflows/compounds-clm-baselines.sbatch	Uniform, unigram and bigram losses: what a model-free predictor scores.	一様・unigram・bigram の loss。モデルを使わない予測の水準
+workflows/bert-endpoint-rescore.sbatch	Rescore finished BERT runs on a random evaluation slice instead of the first rows (uses `eval_mlm_checkpoint.py`).	完走した BERT を、先頭の行ではなく無作為に選んだ評価行で採点し直し（`eval_mlm_checkpoint.py` を使用）
+workflows/compounds-bert-microbatch-trial.sbatch	Find the largest per-GPU batch that fits, and its step time.	1 GPU に載る最大のバッチと 1 step の所要時間を測定
+workflows/compounds-bert-pilot.sbatch	Early pilot: was the 2.16 loss plateau about step count or learning rate?	初期の試走。loss 2.16 の停滞が step 数と学習率のどちらによるかの切り分け
+workflows/compounds-probe-gpt2-small.sbatch	Early 60-iteration check of GPT-2 small on the packed data.	詰めたデータでの GPT-2 small の初期確認（60 回のみ）
+scripts/count_packed_molecules.py workflows/count-packed-molecules.sbatch	Count the molecules in a packed corpus, per split.	詰めたコーパスに入っている分子数を分割ごとに計数
+scripts/count_scaffolds.py workflows/count-scaffolds.sbatch	Count distinct Bemis-Murcko scaffolds.	Bemis-Murcko 骨格の種類数を計数
+scripts/compare_shards.py	Check whether two packed shards are identical, token for token.	詰めたシャード 2 つがトークン単位で同一かの確認
+scripts/compounds_length_dist.py	Distribution of molecule lengths without padding.	pad を除いた分子長の分布
+scripts/organix13_length_survey.py	Token lengths in OrganiX13 before truncation, and what lies beyond 128 and 256.	OrganiX13 の打ち切り前のトークン長と、128・256 を超える分子の性状
+scripts/verify_compounds_report_2026_12_{08,09}.py	Re-derive every figure quoted in that day's progress report.	その日付の進捗報告書に引用した数値をすべて再計算
+# genome	genome_sequence	genome_sequence
+workflows/genome-gpt2-train.sbatch	**Current GPT-2 launcher** (9 epochs), one species subset per job; `RUN_TAG` keeps series apart.	**現行の GPT-2 用**（9 エポック）。1 ジョブ 1 サブセットで、`RUN_TAG` により系列を分離
+workflows/genome-bert-train.sbatch	**Current BERT launcher**, one species subset per job.	**現行の BERT 用。** 1 ジョブ 1 サブセット
+workflows/submit-genome-bert-production.sh	Submit the BERT production runs, one job per subset.	BERT の本番 run をサブセットごとに 1 ジョブで投入
+workflows/genome-train.sbatch	Earlier launcher (3-epoch series); has no run tag, so a second series would write over the first.	以前の学習用（3 エポックの系列）。タグが無く、別系列を流すと同じ出力先に書き込む
+workflows/submit-genome-production.sh	Submit `genome-train.sbatch` for every subset, as independent jobs.	`genome-train.sbatch` を全サブセット分、独立したジョブで投入
+workflows/submit-genome-chain.sh	Submit `genome-train.sbatch` for one subset as a chain of jobs.	`genome-train.sbatch` を 1 サブセットについて連鎖ジョブで投入
+scripts/verify_genome_training_source.py workflows/genome-1024-verify.sbatch	Check that a run reads the intended rebuilt data; the job applies it to the 1,024-token build.	run が意図した作り直し後のデータを読むかの確認。ジョブは 1,024 トークン版に適用
+workflows/genome-schedule-check.sbatch	Print the schedule a config resolves to, without training.	学習せずに、config が決める日程を表示
+workflows/genome-lr-sweep.sbatch	GPT-2 learning-rate pre-check over 8,000 steps.	GPT-2 の学習率の事前確認（8,000 step）
+workflows/genome-stability-sweep.sbatch	Full-length GPT-2 sweep of rate and decay length, after all 21 runs diverged late.	21 本すべてが後半で発散した後の、GPT-2 の学習率と減衰長の全長走査
+workflows/genome-stability-round2.sbatch	Second round of that sweep.	上の走査の 2 回目
+workflows/genome-bert-lr-probe.sbatch	BERT learning-rate probe.	BERT の学習率の試験
+workflows/genome-e2e-resume.sbatch	Check that a resumed run continues rather than restarts.	再開した run が最初からでなく続きから進むかの確認
+workflows/genome-bert-compile-isolate.sbatch	Isolate the cause of a BERT compile failure.	BERT のコンパイル失敗の原因の切り分け
+workflows/genome-io-diagnose.sbatch	Diagnose whether file-read latency bounds the GPT-2 step time.	GPT-2 の 1 step の所要時間が、ファイル読み出しの遅延で決まっているかの診断
+workflows/genome-staged-probe.sbatch	Time the same work with the data copied to node-local NVMe.	データをノード内の NVMe に置いた場合の所要時間の測定
+workflows/genome-bert-throughput.sbatch	Compare BERT micro-batch shapes.	BERT のマイクロバッチの形の比較
+workflows/genome-reprobe-2560.sbatch	Re-measure step time at global batch 2,560.	グローバルバッチ 2,560 での所要時間の再測定
+workflows/genome-reprobe-single.sbatch	The same for GPT-2, one micro-batch per job.	同上、GPT-2 を 1 ジョブ 1 点で測定
+workflows/genome-reprobe-bert-single.sbatch	The same for BERT, one micro-batch per job.	同上、BERT を 1 ジョブ 1 点で測定
+scripts/verify_bert_from_gpt2.py workflows/genome-verify-derived.sbatch	Check the derived BERT dataset against its GPT-2 source.	導出した BERT 用データを元の GPT-2 用データと照合
+scripts/audit_genome_heldout.py workflows/genome-heldout-audit.sbatch	Confirm the held-out human chromosomes are not in the training data.	除外したヒト染色体が学習データに入っていないことの確認
+scripts/analyze_genome_window_loss.py workflows/genome-window-loss-scan.sbatch	Account for the bases each window length drops.	窓の長さごとに捨てられる塩基の内訳
+scripts/genome_window_loss.py scripts/genome_degenerate_baselines.py workflows/genome-parallel-analyses.sbatch	Per subset: bases lost to windowing, and the loss of a predictor that ignores its input.	サブセットごとの、窓切りで失われる塩基と、入力を見ない予測の loss
+workflows/genome-baseline-tally.sbatch	The same baseline for one build (uses `genome_degenerate_baselines.py`).	同じ基準線を 1 つのビルドについて計算（`genome_degenerate_baselines.py` を使用）
+scripts/score_genome_bert_final.py workflows/genome-final-scoring.sbatch	Final pretraining score of finished BERT runs.	完走した BERT run の事前学習の最終採点
+scripts/score_genome_gpt2_final.py workflows/genome-gpt2-final-scoring.sbatch	Final pretraining score of finished GPT-2 runs.	完走した GPT-2 run の事前学習の最終採点
+scripts/aggregate_genome_bert_runs.py	Aggregate the BERT production runs into CSVs.	BERT の本番 run を CSV に集計
+scripts/genome_results_table.py	The 21-run results table, with the covariates to read beside it.	21 run の結果の表（併せて読む共変量つき）
+scripts/genome_parameter_counts.py workflows/genome-parameter-counts.sbatch	Parameter counts with the embeddings separated.	埋め込みを分けたパラメータ数
+scripts/genome_loss_curves.py scripts/plot_genome_loss_curves.py workflows/genome-loss-curves.sbatch	Build the loss-curve table, then draw a figure per series.	loss 曲線の表を作り、系列ごとに作図
+scripts/plot_genome_schedule_measurement.py workflows/genome-schedule-figures.sbatch	Figures of the schedule measurement.	日程の測定の図
+scripts/figs/plot_genome_b21_curves.py scripts/figs/plot_genome_schedule_comparison.py workflows/genome-regen-figs.sbatch	Redraw the older GPT-2 figures from the Slurm logs.	以前の GPT-2 の図を Slurm の log から描き直し
+scripts/analyze_subset_composition.py	Species composition of the 21 subsets.	21 サブセットの生物種構成
+# clinvar	genome: ClinVar evaluation	genome: ClinVar 評価
+workflows/genome-clinvar-prep.sbatch	Build the ClinVar table the evaluator reads.	評価器が読む ClinVar の表を作成
+scripts/rebuild_clinvar_windows.py	Cut the ClinVar windows at the length the models were trained on.	モデルの学習時と同じ長さで ClinVar の窓を切り直し
+scripts/filter_clinvar_by_review_status.py	Filter the ClinVar table by review status.	ClinVar の表を review status で絞り込み
+scripts/clinvar_label_check.py	Check the labels against each variant's consequence annotation.	ラベルを各変異の影響注釈と照合
+scripts/clinvar_heldout_counts.py workflows/genome-clinvar-heldout-counts.sbatch	Count variants on the held-out chromosomes.	除外した染色体にある変異の件数
+workflows/genome-clinvar-zeroshot.sbatch	Zero-shot scoring of a campaign, one adopted checkpoint per subset.	系列全体のゼロショット採点。サブセットごとに採用 checkpoint 1 つ
+scripts/clinvar_zeroshot_bert_rescore.py workflows/genome-zeroshot-bert-rescore.sbatch	BERT zero-shot with the input form and scored positions set explicitly.	入力の形と採点位置を明示した BERT のゼロショット採点
+workflows/genome-zeroshot-bert-rescore-all.sbatch	The same over all runs of a campaign, in one job.	同じ採点を系列の全 run について 1 ジョブで実行
+workflows/genome-zeroshot-window-array.sbatch	The same over the whole window, one subset per array task.	同じ採点を窓全体について、サブセットごとの配列ジョブで実行
+scripts/check_clinvar_scored_position.py workflows/genome-check-scored-position.sbatch	Check which base the single-position score reads.	1 か所の採点がどの塩基を読んでいるかの確認
+scripts/clinvar_zeroshot_wrapper_check.py workflows/genome-zeroshot-wrapper-check.sbatch	Does the BERT score change when the window is wrapped as in training?	窓を学習時と同じ形で包むと BERT の値が変わるかの確認
+scripts/clinvar_zeroshot_by_chromosome.py workflows/genome-zeroshot-by-chromosome.sbatch	Zero-shot AUROC per chromosome.	染色体ごとのゼロショット AUROC
+scripts/clinvar_zeroshot_window_table.py workflows/genome-zeroshot-window-table.sbatch	The reported zero-shot table: per chromosome and a count-weighted mean.	報告に使うゼロショットの表。染色体別と件数加重平均
+scripts/clinvar_zeroshot_range_table.py scripts/clinvar_range_interval_table.py scripts/compare_zeroshot_passes.py scripts/check_per_variant_outputs.py workflows/genome-zeroshot-ranges-analysis.sbatch	Analyses by summing range: AUROC per range, intervals against controls, agreement between passes, presence of per-variant values.	足し込む範囲ごとの解析。範囲別 AUROC、対照との区間比較、採点どうしの一致、変異ごとの値の有無
+scripts/clinvar_zeroshot_baselines.py	Model-free baselines for the zero-shot score.	ゼロショットの値に対する、モデルを使わない基準線
+scripts/clinvar_linear_probe.py workflows/genome-clinvar-linear-probe.sbatch	Linear probe on frozen representations, beside a model-free control.	凍結した表現に対する線形プローブと、モデルを使わない対照
+scripts/check_probe_split.py workflows/genome-check-probe-split.sbatch	Read the probe's folds back from its own output.	プローブの分割を出力から読み戻して確認
+scripts/clinvar_probe_fold_table.py workflows/genome-probe-fold-table.sbatch	The probe's per-chromosome AUROCs in one table.	プローブの染色体別 AUROC の表
+scripts/clinvar_final_analysis.py workflows/genome-clinvar-fold-analysis.sbatch	Per-fold AUROC with paired differences against a baseline.	分割ごとの AUROC と、基準線との対応づけた差
+workflows/genome-clinvar-ep9-analysis.sbatch	The same analysis for the 9-epoch series, with its comparisons.	9 エポックの系列についての同じ解析と比較
+scripts/clinvar_arch_pairs.py scripts/clinvar_results_table.py workflows/genome-clinvar-results.sbatch	The results table, and paired differences between scoring methods.	結果の表と、採点方法どうしの対応づけた差
+workflows/genome-clinvar-results-v2.sbatch	The results table only, with both GPT-2 epoch series in it.	結果の表のみ。GPT-2 の両エポック系列を収録
+scripts/clinvar_arch_pair_values.py workflows/genome-arch-pair-values.sbatch	The AUROCs behind those paired differences, one row per subset.	対応づけた差のもとになった AUROC をサブセットごとに 1 行で出力
+scripts/clinvar_window_arch_compare.py workflows/genome-window-arch-compare.sbatch	The GPT-2 / BERT comparison at the same scored positions.	採点位置を揃えた GPT-2 と BERT の比較
+scripts/clinvar_group_correlations.py workflows/genome-group-correlations.sbatch	Correlations between a subset's shape and its AUROC, within groups.	サブセットの性状と AUROC の、群の中での相関
+scripts/run_clinvar_eval_subsets.py workflows/eval-clinvar-subset-ckpts.sh	Earlier zero-shot sweep over the subset checkpoints.	以前の、サブセット全体に対するゼロショット評価
+scripts/finetune_clinvar_{bert,gpt2}.py	Fine-tune one checkpoint as a ClinVar classifier.	checkpoint 1 つを ClinVar の分類器としてファインチューニング
+scripts/run_clinvar_finetune_{bert,gpt2}_subsets.py workflows/eval-clinvar-finetune-{bert,gpt2}.sh	Run that fine-tuning over every subset checkpoint.	上のファインチューニングを全サブセットの checkpoint に実行
+scripts/clinvar_aggregate.py	Aggregate per-variant predictions across a campaign.	変異ごとの予測を系列全体で集計
+# molnl	molecule_nat_lang (molnl)	molecule_nat_lang（molnl）
+workflows/molnl-bert-ladder.sbatch	BERT launcher for the size series, the learning-rate grid and the extensions. The batch-size grid uses `bert-grid.sbatch` instead.	サイズ系列・学習率の Grid・延長に使う BERT 用。バッチサイズ Grid は `bert-grid.sbatch` を使用
+workflows/molnl-gpt2-grid.sbatch	GPT-2 learning-rate grid; the schedule lives in the config.	GPT-2 の学習率の Grid。日程は config に記載
+workflows/molnl-gpt2-ladder.sbatch	GPT-2 size series; passes the schedule on the command line, so the config does not record it.	GPT-2 のサイズ系列。日程をコマンドラインで渡すため、config に値が残らない
+workflows/molnl-gpt2-extend.sbatch	Continue a finished GPT-2 run past its schedule.	完走した GPT-2 run を日程の先まで延長
+workflows/molnl-extend-prepare.sbatch	Prepare the seven extension runs of 2026-11-16: copy each final checkpoint into its own directory.	2026-11-16 の延長 7 本の準備。最終 checkpoint を run ごとの出力先に複製
+scripts/molnl_extend_status.py scripts/molnl_extended_curves_tsv.py workflows/molnl-extend-report.sbatch	Where each extension stopped and why, and one curve file for all seven.	延長が止まった位置と理由、7 本をまとめた曲線の表
+scripts/molnl_batch_sweep_arms.py workflows/molnl-batch-sweep-arms.sbatch	Batch-size grid: derive the arms and check the order's tables.	バッチサイズ Grid: arm を導出し、指示書の表と照合
+scripts/molnl_batch_sweep_configs.py	Batch-size grid: write the configs.	バッチサイズ Grid: config を作成
+scripts/molnl_batch_shape_timing.py workflows/molnl-batch-sweep-shape.sbatch	Batch-size grid: time each candidate number of blocks per GPU.	バッチサイズ Grid: 1 GPU に載せるブロック数の候補ごとに所要時間を測定
+scripts/molnl_batch_shape_choice.py	Batch-size grid: choose the number of blocks per GPU from those timings.	バッチサイズ Grid: 上の測定から 1 GPU のブロック数を決定
+workflows/submit-molnl-batch-sweep.sh	Batch-size grid: submit the arms from the inventory.	バッチサイズ Grid: 一覧から arm を投入
+workflows/molnl-batch-sweep-gpt2.sbatch	Batch-size grid: run one GPT-2 arm.	バッチサイズ Grid: GPT-2 の 1 arm を実行
+workflows/molnl-bsweep-daily-check.sbatch	Batch-size grid: the unattended daily check.	バッチサイズ Grid: 無人の日次チェック
+scripts/molnl_batch_sweep_curves.py scripts/molnl_batch_sweep_manifests.py workflows/molnl-bsweep-report.sbatch	Batch-size grid: curves, per-arm summary, and manifests compared with the plan.	バッチサイズ Grid: 曲線、arm ごとの集計、manifest と計画の照合
+scripts/molnl_batch_sweep_shapes_table.py	Batch-size grid: the table of batch shapes the order asks for.	バッチサイズ Grid: 指示書が求めるバッチの形の表
+scripts/molnl_grid_winners.py	Batch-size grid: which learning-rate multiplier won each cell.	バッチサイズ Grid: cell ごとに最良だった学習率の倍率
+scripts/molnl_grid_reading.py	Batch-size grid: which arms diverged and which batch won, for use in prose.	バッチサイズ Grid: 発散した arm と最良のバッチ（本文に書くための読み取り）
+scripts/molnl_grid_data_order.py workflows/molnl-grid-data-order.sbatch	Batch-size grid: the three tables of the 2026-11-26 data order.	バッチサイズ Grid: 2026-11-26 のデータ提出指示の 3 表
+workflows/molnl-bert-batch-shape.sbatch	Earlier throughput comparison of batch shapes on BERT.	以前の、BERT でのバッチの形による速度の比較
+scripts/molnl_bert_grid_summary.py	Where each BERT grid run got to, from its own state.	BERT Grid の各 run の到達点
+scripts/molnl_bert_grid_curves.py scripts/molnl_gpt2_ladder_curves.py workflows/molnl-grid-curves.sbatch	Curves of the BERT learning-rate grid and the GPT-2 size series.	BERT の学習率の Grid と GPT-2 のサイズ系列の曲線
+scripts/molnl_gpt2_grid_window.py	Compare the GPT-2 learning-rate grid over a window of steps.	GPT-2 の学習率の Grid を step の区間で比較
+scripts/molnl_bert_size_figure.py scripts/molnl_scaling.py workflows/molnl-figures.sbatch	The job that draws the molnl figures and writes their tables.	molnl の図と、そのもとになる表をまとめて作成
+scripts/molnl_curves_by_rate.py	Curves with one panel per learning rate, sizes overlaid.	学習率ごとのパネルにサイズを重ねた曲線
+scripts/molnl_seed_spread.py	Loss against size with every seed drawn.	全 seed を描いた loss とサイズの関係
+scripts/molnl_schedule_figure.py	Where validation loss bottoms out, against schedule length.	valid loss が底を打つ位置と日程の長さの関係
+scripts/molnl_order1014_figures.py	The two figures for the 2026-10-14 order.	2026-10-14 の指示への回答に使う 2 図
+scripts/molnl_loss_figures.py	Shared drawing code for the loss figures (imported, not run).	loss の図の共通描画コード（読み込み用で、単体では実行しない）
+scripts/molnl_all_curves_tsv.py workflows/molnl-all-curves.sbatch	Every evaluation point of every run in one table.	全 run の全評価点を 1 つの表に集約
+scripts/molnl_loss_curves_tsv.py scripts/molnl_downstream_tsv.py scripts/molnl_model_sizes.py workflows/molnl-order1112-tables.sbatch	The 2026-11-12 tables: adopted runs' curves and downstream results, with parameter counts.	2026-11-12 の表。採用 run の曲線と下流の結果、およびパラメータ数
+scripts/molnl_summary_tsv.py	One row per run, for handing over.	1 run 1 行の提出用の表
+scripts/molnl_run_inventory.py	What each run was and whether it can be resumed.	各 run の内容と、再開できるかの一覧
+scripts/molnl_rerun_comparison.py	Does repeating a run move its value more than changing the seed does?	run の反復による差が seed による差より大きいかの確認
+scripts/molnl_check_quoted_numbers.py	Check quoted numbers against the runs they came from.	引用された数値を元の run と照合
+scripts/molnl_bert_adopted_checkpoint.py workflows/molnl-adopted-checkpoint.sbatch	Was the scored checkpoint the best one, or the last?	採点した checkpoint が最良のものか、最終のものかの確認
+scripts/molnl_gpt2_checkpoint_state.py workflows/molnl-gpt2-ckpt-state.sbatch	Read the stopping counters out of a GPT-2 checkpoint.	GPT-2 の checkpoint から停止判定の計数を読み取り
+scripts/molnl_unigram_floor.py	The loss of a predictor that reads nothing.	入力を何も見ない予測の loss
+scripts/molnl_floor_provenance.py workflows/molnl-floor-provenance.sbatch	What each quoted floor is and which metric it applies to.	引用している床の値それぞれの中身と、対応する指標
+workflows/molnl-floor-swap-check.sbatch	What changes in the grid's verdicts when the floor moves from train to valid (uses `bert_grid_summary.py`).	床を train の値から valid の値に替えたとき、Grid の判定がどう変わるか（`bert_grid_summary.py` を使用）
+workflows/molnl-rescore-perplexity.sbatch	Perplexity over the whole split for the adopted GPT-2 checkpoints (uses `eval_gpt2_perplexity.py`).	採用した GPT-2 checkpoint の、分割全体での perplexity（`eval_gpt2_perplexity.py` を使用）
+scripts/molnl_compare_builds.py	Are two builds of the corpus the same content?	コーパスのビルド 2 つの中身が同じかの確認
+scripts/molnl_corpus_record_types.py	Count the corpus by record type.	コーパスをレコードの型ごとに計数
+scripts/molnl_split_inventory.py workflows/molnl-split-inventory.sbatch	What each split holds and which runs have read it.	各分割の中身と、それを読んだ run
+scripts/molnl_train_valid_overlap.py	How much of the evaluation split also appears in train.	評価用の分割のうち train にも現れる割合
+# molnlret	molnl: retrieval evaluation	molnl: 検索評価
+scripts/molnl_retrieval_eval.py workflows/molnl-retrieval.sbatch	Retrieval between molecules and descriptions, both directions, for one model.	1 モデルについて、分子と説明文の間の双方向の検索
+scripts/molnl_retrieval_format_figure.py	Effect of the input form on the retrieval score.	入力の形が検索の値に与える影響の図
+scripts/molnl_scoring_provenance.py workflows/molnl-scoring-provenance.sbatch	Which tokenizers, checkpoints and pairs the scoring used.	採点に使ったトークナイザ・checkpoint・対の出所
+scripts/molnl_smolinstruct_test_pairs.py workflows/molnl-test-pairs.sbatch	Fix the molecule/description pairs of the SMolInstruct test split.	SMolInstruct の test 分割の分子・説明文の対を固定
+scripts/molnl_smoltest_summary_tsv.py workflows/molnl-smoltest-summary.sbatch	The 14 test-split measurements on one sheet.	test 分割での 14 測定の一覧
+scripts/molnl_smoltest_train_overlap_split.py workflows/molnl-smoltest-train-overlap.sbatch	Split those 14 by whether the molecule is in train.	上の 14 測定を、分子が train にあるかどうかで分割
+scripts/molnl_trainsplit_difference.py workflows/molnl-trainsplit-difference.sbatch	The size of the gap between those two groups.	上の 2 群の差の大きさ
+scripts/molnl_downstream_contamination.py	Are the test molecules in the pretraining corpus?	test の分子が事前学習コーパスに入っているかの確認
+scripts/molnl_downstream_pair_overlap.py workflows/molnl-pair-overlap.sbatch	Are the test pairs themselves in it?	test の対そのものが入っているかの確認
+scripts/molnl_retrieval_overlap_split.py	Split a finished measurement by whether the corpus holds the pair.	測定済みの結果を、コーパスに対があるかどうかで分割
+scripts/molnl_mol_instructions_inventory.py workflows/molnl-mi-inventory.sbatch	Count what the Mol-Instructions round left on disk; with `DELETE=1` it removes what was listed.	Mol-Instructions での測定が残したファイルの計数。`DELETE=1` を付けると一覧の分を削除
+scripts/molnl_chebi20_build.py scripts/molnl_chebi20_overlap.py workflows/molnl-chebi20-prep.sbatch	ChEBI-20: build the 33,010-pair table and measure its overlap with the corpus.	ChEBI-20: 33,010 対の表を作り、コーパスとの重なりを測定
+scripts/molnl_chebi20_arms.py	ChEBI-20: the eight starting checkpoints.	ChEBI-20: 出発点となる 8 つの checkpoint の一覧
+scripts/molnl_chebi20_retrieval.py workflows/molnl-chebi20-retrieval.sbatch	ChEBI-20: fine-tune one checkpoint for text-to-molecule retrieval and score it.	ChEBI-20: checkpoint 1 つを説明文→分子の検索用にファインチューニングして採点
+workflows/molnl-chebi20-submit.sh	ChEBI-20: submit the eight runs and the table job.	ChEBI-20: 8 本と集計ジョブを投入
+scripts/molnl_chebi20_report.py	ChEBI-20: collect the results into tables.	ChEBI-20: 結果を表に集約
+scripts/molnl_chebi20_split_metrics.py	ChEBI-20: the metrics split by overlap with pretraining.	ChEBI-20: 事前学習データとの重なりで分けた指標
+# protein	protein_sequence	protein_sequence
+workflows/protein-gpt2-grid.sbatch	GPT-2 launcher for the batch-size grid: one segment of one arm. BERT uses `bert-grid.sbatch`.	バッチサイズ Grid の GPT-2 用。1 arm の 1 区間を実行。BERT は `bert-grid.sbatch` を使用
+scripts/protein_batch_sweep_arms.py	Batch-size grid: derive the 59 arms and check the order's tables.	バッチサイズ Grid: 59 arm を導出し、指示書の表と照合
+scripts/protein_batch_sweep_14arms.py	Batch-size grid: derive the learning-rate-1.4 arms added on 2026-12-08.	バッチサイズ Grid: 2026-12-08 に追加された学習率 1.4 倍の arm を導出
+scripts/protein_batch_sweep_nextarms.py	Batch-size grid: derive the next learning-rate stage for named cells.	バッチサイズ Grid: 指定した cell の次の学習率の段を導出
+scripts/protein_batch_sweep_configs.py	Batch-size grid: write and check the configs.	バッチサイズ Grid: config の作成と照合
+workflows/protein-{bert,gpt2}-microbatch-trial.sbatch	Batch-size grid: measure step time to choose the per-GPU batch.	バッチサイズ Grid: 1 GPU のバッチを決めるための所要時間の測定
+workflows/protein-bert-config-smoke.sbatch	Batch-size grid: run a few steps of one generated config before launch.	バッチサイズ Grid: 生成した config 1 つを投入前に数 step だけ実行
+workflows/submit-protein-batch-sweep.sh	Batch-size grid: submit the arms from the inventory.	バッチサイズ Grid: 一覧から arm を投入
+scripts/protein_batch_sweep_manifests.py	Batch-size grid: compare each manifest with the plan.	バッチサイズ Grid: 各 manifest を計画と照合
+scripts/protein_batch_sweep_curves.py	Batch-size grid: curves and per-arm summary.	バッチサイズ Grid: 曲線と arm ごとの集計
+scripts/protein_batch_sweep_spread.py	Batch-size grid: reached loss against batch, per size.	バッチサイズ Grid: サイズごとの、到達 loss とバッチの関係
+scripts/verify_protein_bert_grid.py	Check what the BERT base and learning-rate grid configs resolve to.	BERT の基本 config と学習率の Grid の config が実際に何を指すかの確認
+scripts/protein_bert_grid_curves.py	Curves of the BERT 3x3 learning-rate grid.	BERT の 3×3 の学習率の Grid の曲線
+scripts/protein_bert_seed42_curves.py	Curves and arm list of the seed-42 BERT runs (2026-11-20 order).	seed 42 の BERT の曲線と arm 一覧（2026-11-20 の指示）
+scripts/protein_gpt2_retrain_curves.py	Summary and curves of the 21 retrained GPT-2 runs.	再学習した GPT-2 21 本の集計と曲線
+scripts/protein_loss_curves_tsv.py	Every evaluation point of BERT and GPT-2 in one table.	BERT・GPT-2 の全評価点を 1 つの表に集約
+scripts/protein_proteingym_tables.py scripts/protein_loss_curves_trainval.py workflows/protein-proteingym-rebuild.sbatch	Rebuild the ProteinGym tables and the train/validation curves of the best-rate models.	ProteinGym の表と、最良の学習率のモデルの train・valid 曲線を作り直し
+scripts/protein_gpt2_coresidence_diag.py	Does GPT-2 use other proteins in the same block as context?	GPT-2 が同じブロックの別のタンパク質を文脈として使うかの診断
+scripts/audit_protein_corpus_provenance.py workflows/protein-corpus-provenance-audit.sbatch	Count UniRef50 sequences stage by stage.	UniRef50 の配列数を段階ごとに計数
+workflows/protein-uniref-integrity-check.sbatch	Is the downloaded UniRef50 file truncated?	取得した UniRef50 のファイルが途中で切れていないかの確認
+# pgym	protein: ProteinGym evaluation	protein: ProteinGym 評価
+workflows/eval-proteingym.sh	Zero-shot evaluation of one assay.	1 アッセイのゼロショット評価
+workflows/eval-proteingym-sweep.sh workflows/eval-gpu-proteingym-sweep.sbatch	The same over all assays, and its GPU job.	全アッセイでの評価と、その GPU ジョブ
+scripts/check_proteingym_sweep_complete.py	Did a sweep score every assay?	全アッセイが採点されたかの確認
+workflows/submit-protein-proteingym-rescore.sh	Submit the rescoring of the seed-42 models, with 200 variants per assay.	seed 42 のモデルの採点し直しを投入（アッセイごとに 200 変異）
+workflows/submit-protein-proteingym-rescore-bert-smed.sh	The same for BERT small and medium on their adopted checkpoints.	同上、BERT small と medium の採用 checkpoint
+workflows/submit-protein-proteingym-official-{fullassay,indels}.sh	Submit scoring of every variant for the official aggregation: 217 substitution assays, 66 indel assays.	公式集計用に全変異の採点を投入。置換 217 アッセイと挿入欠失 66 アッセイ
+workflows/data/proteingym-official-setup.sh	Set up the official ProteinGym benchmark.	公式の ProteinGym ベンチマークを導入
+scripts/proteingym_inventory.py	List the target assays and check their consistency.	対象アッセイの一覧と整合性の確認
+scripts/proteingym_emit_official.py scripts/proteingym_prepare_config.py workflows/run-proteingym-official-aggregate.sbatch	Convert the scores to the official format, register the models, run the official aggregation.	採点結果を公式の形式に変換し、モデルを登録して公式の集計を実行
+workflows/eval-proteingym-official-aggregate.sh	The official aggregation step by itself.	公式の集計の段のみを実行
+# rna	rna	rna
+workflows/rna-gpt2-grid.sbatch	**Current GPT-2 launcher.** One segment of one arm, every value from its config. BERT uses `bert-grid.sbatch`.	**現行の GPT-2 用。** 1 arm の 1 区間を実行し、値はすべて config から取得。BERT は `bert-grid.sbatch` を使用
+workflows/rna-{gpt2,bert}.sbatch	Earlier launchers for one size, with a smoke mode.	以前の、サイズを指定する学習用。短い試走にも対応
+scripts/rna_check_gpt2_grid.py workflows/rna-check-gpt2-grid.sbatch	Execute every GPT-2 grid config and check seven things before submission.	GPT-2 Grid の config を実行し、投入前に 7 項目を確認
+workflows/submit-rna-gpt2-grid.sh	Submit the whole GPT-2 learning-rate grid (3 epochs).	GPT-2 の学習率の Grid 全体を投入（3 エポック）
+workflows/submit-rna-gpt2-9epoch.sh	Submit the 17 GPT-2 runs at 9 epochs.	9 エポックの GPT-2 17 本を投入
+workflows/submit-rna-gpt2-9epoch-continue.sh	Submit continuation jobs for 9-epoch runs part way through.	途中まで進んだ 9 エポックの run の継続分を投入
+workflows/submit-rna-gpt2-lr1p2e3.sh	Submit the four GPT-2 runs at learning rate 1.2e-3.	学習率 1.2e-3 の GPT-2 4 本を投入
+workflows/submit-rna-gpt2-seedvar.sh	Submit the GPT-2 seed-variance runs.	seed のばらつきを測る GPT-2 の run を投入
+workflows/submit-rna-bert-grid-fill.sh	Submit nine runs that fill gaps in the BERT grid.	BERT Grid の空きを埋める 9 本を投入
+workflows/submit-rna-bert-xl.sh	Submit the three BERT xl runs.	BERT xl の 3 本を投入
+workflows/submit-rna-bert-xl-lower.sh	Submit three BERT xl runs at lower rates, and resume the 5e-5 one.	より低い学習率の BERT xl 3 本を投入し、5e-5 の run を再開
+workflows/submit-rna-bert-continue.sh	Submit continuation jobs for BERT runs an outside cancellation stopped.	外からの取り消しで止まった BERT run の継続分を投入
+scripts/prepare_rna_extension.py workflows/rna-extend-prepare.sbatch	2026-11-18 extension: copy each resume point into its own directory.	2026-11-18 の延長: 再開位置を run ごとの出力先に複製
+workflows/submit-rna-extend-1118.sh	2026-11-18 extension: submit the eight runs from 120,960 to 241,920 steps.	2026-11-18 の延長: 120,960→241,920 step の 8 本を投入
+scripts/rna_extension_progress.py workflows/rna-extension-progress.sbatch	2026-11-18 extension: where each run stands.	2026-11-18 の延長: 各 run の進み具合
+scripts/rna_batch_sweep_premises.py workflows/rna-batch-sweep-premises.sbatch	Batch-size grid: check the order's premises by measuring.	バッチサイズ Grid: 指示書の前提を実測で確認
+scripts/rna_batch_sweep_arms.py workflows/rna-batch-sweep-arms.sbatch	Batch-size grid: derive the arms and check the order's tables.	バッチサイズ Grid: arm を導出し、指示書の表と照合
+workflows/submit-rna-microbatch-probe.sh	Batch-size grid: submit the timing of blocks per GPU, both frameworks.	バッチサイズ Grid: 1 GPU のブロック数ごとの所要時間の測定を、両枠組みについて投入
+workflows/submit-rna-gpt2-remeasure.sh	Batch-size grid: repeat the GPT-2 timing in shuffled order.	バッチサイズ Grid: GPT-2 の測定を順序を混ぜて反復
+scripts/rna_microbatch_probe_table.py workflows/rna-microbatch-probe-table.sbatch	Batch-size grid: choose the number of blocks per GPU from those logs.	バッチサイズ Grid: 上の log から 1 GPU のブロック数を決定
+scripts/rna_batch_sweep_configs.py workflows/rna-batch-sweep-generate.sbatch	Batch-size grid: write and check the configs, and print the launch plan.	バッチサイズ Grid: config の作成と照合、投入計画の表示
+workflows/submit-rna-batch-sweep.sh	Batch-size grid: submit the 68 arms as chains.	バッチサイズ Grid: 68 arm を連鎖ジョブで投入
+workflows/rna-bsweep-daily-check.sbatch	The unattended daily check for rna; reports only.	rna の無人の日次チェック。報告のみ
+scripts/rna_batch_sweep_cells.py workflows/rna-batch-sweep-cells.sbatch	Batch-size grid: the per-cell and per-arm tables for BERT.	バッチサイズ Grid: BERT の cell ごと・arm ごとの表
+scripts/rna_gpt2_grid_consumption.py	Batch-size grid: how far into its budget each GPT-2 arm can be read.	バッチサイズ Grid: GPT-2 の各 arm を予算のどこまで読めるか
+workflows/rna-gpt2-retention-check.sbatch	What checkpoints the GPT-2 xl arms keep once periodic saving is on.	定期保存を有効にした GPT-2 xl の arm が残す checkpoint の記録
+workflows/rna-bert-batch-shape.sbatch	Does a batch shape fit for one BERT size, and how fast is it?	BERT の 1 サイズで、あるバッチの形が載るかと速度
+workflows/rna-gpt2-shape-probe.sbatch	Does one GPT-2 size fit the requested micro-batch?	GPT-2 の 1 サイズで、指定のマイクロバッチが載るか
+workflows/rna-gpt2-tput-arm.sbatch	Step time of one GPT-2 size at one micro-batch.	GPT-2 の 1 サイズ・1 マイクロバッチでの 1 step の所要時間
+scripts/verify_rna_bert_io.py workflows/verify-rna-bert-io.sbatch	What the BERT run reads, and whether the GPT-2 memmap would fit it.	BERT の run が読むデータと、GPT-2 の memmap を流用できるかの確認
+scripts/rna_revalidate_gpt2.py workflows/rna-revalidate-gpt2.sbatch	Re-measure finished GPT-2 checkpoints on a fixed validation set.	完走した GPT-2 の checkpoint を固定した検証集合で測り直し
+workflows/submit-rna-gpt2-reval.sh	Submit that re-measurement.	上の測り直しを投入
+scripts/rna_loss_curves.py workflows/rna-loss-curves.sbatch	GPT-2 grid loss curves, with the table behind them.	GPT-2 Grid の loss 曲線と、そのもとの表
+scripts/rna_bert_loss_curves.py workflows/rna-bert-loss-curves.sbatch	BERT grid loss curves, with the table behind them.	BERT Grid の loss 曲線と、そのもとの表
+scripts/rna_curve_table.py workflows/rna-curve-table.sbatch	All loss curves in one table, one row per evaluation point.	全 loss 曲線を 1 評価点 1 行の表に集約
+scripts/rna_curve_stats.py workflows/rna-curve-stats.sbatch	Minimum and tail slope from that table.	上の表から最小点と末尾の傾きを計算
+scripts/rna_curve_compare.py workflows/rna-curve-compare.sbatch	Compare runs over the same steps from that table.	上の表から、同じ step の区間で run を比較
+scripts/rna_small_handoff.py workflows/rna-small-handoff.sbatch	Build the weights-only package of the two small models (2026-12-10 order).	small 2 モデルの重みだけの受け渡し一式を作成（2026-12-10 の指示）
+scripts/rna_block_composition.py workflows/rna-block-composition.sbatch	Cells per block, and the share of positions that are padding.	1 ブロックあたりの細胞数と、pad が占める割合
+# rnaeval	rna: cell-type evaluation	rna: 細胞種の評価
+workflows/rna-celltype-probe.sbatch	**Main evaluation.** Linear cell-type classification on frozen embeddings (Tabula Sapiens evaluator).	**主となる評価。** 凍結した埋め込みによる細胞種の線形分類（Tabula Sapiens の評価器）
+scripts/rna_make_untrained_ckpt.py workflows/rna-celltype-floor.sbatch	The same probe on untrained models, to give the floor.	学習していないモデルで同じプローブを行い、床を測定
+scripts/rna_hvg_control.py workflows/rna-hvg-control.sbatch	Model-free control: principal components of highly variable genes.	モデルを使わない対照。変動の大きい遺伝子の主成分による分類
+scripts/rna_downstream_table.py	Collect the probe results into one table.	プローブの結果を 1 つの表に集約
+scripts/rna_celltype_cell_accounting.py workflows/rna-celltype-cell-accounting.sbatch	Count the cells on each side of the split and those set aside.	分割の各側の細胞数と、除外された細胞数
+workflows/rna-ck-sensitivity-prepare.sbatch workflows/submit-rna-ck-sensitivity.sh	How much the probe depends on which checkpoint is read: prepare, then submit.	プローブの値が checkpoint の選び方にどれだけ左右されるかの測定。準備と投入
+scripts/rna_eval_env_probe.py workflows/rna-eval-env-probe.sbatch	Can the evaluation packages be installed beside the training environment? Installs nothing.	評価用パッケージを学習環境と同居させられるかの調査。導入はしない
+workflows/rna-eval-env.sbatch	Build the separate evaluation environment.	評価用の別環境を構築
+scripts/rna_scib_smoke.py workflows/rna-scib-smoke.sbatch	Check that scib-metrics runs on real data.	scib-metrics が実データで動くかの確認
+scripts/rna_eval_split_candidates.py workflows/rna-eval-split-candidates.sbatch	Search for donor-level splits that balance cells, assays and tissue regions.	細胞数・測定様式・組織区分の比が揃う、ドナー単位の分割を探索
+scripts/rna_truncation_and_size.py workflows/rna-truncation-and-size.sbatch	Genes lost at each truncation length, and the disk space needed.	切り出し長ごとに失われる遺伝子と、必要な容量
+scripts/rna_build_eval_anndata.py workflows/rna-build-eval-anndata.sbatch	Build the evaluation AnnData and JSONL; read the premises at the top of the file first.	評価用の AnnData と JSONL を作成。投入前に先頭の前提を読むこと
+workflows/rna-testis-jsonl.sbatch	Rebuild the testis JSONL in the gene order used in training.	testis の評価用 JSONL を学習時と同じ遺伝子の順序で作り直し
+scripts/rna_rank_basis_check.py workflows/rna-rank-basis-check.sbatch	Is the gene order in evaluation the same as in training?	評価側の遺伝子の順序が学習時と同じかの確認
+scripts/rna_expression_match_prep.py workflows/rna-expression-match-prep.sbatch	Corpus overlap 1: check the matching premises and a positive control.	コーパスとの重複 1: 照合の前提と陽性対照の確認
+scripts/rna_corpus_coverage.py workflows/rna-corpus-coverage.sbatch	Corpus overlap 2: how many training cells the local files hold.	コーパスとの重複 2: 手元のファイルが学習に使った細胞をどれだけ含むか
+scripts/rna_fetch_missing_signatures.py workflows/rna-fetch-missing.sbatch	Corpus overlap 3: fetch the missing cells from the census.	コーパスとの重複 3: 足りない細胞を census から取得
+scripts/rna_expression_match.py workflows/rna-corpus-match.sbatch	Corpus overlap 4: match evaluation cells to training cells by expression.	コーパスとの重複 4: 評価の細胞と学習の細胞を発現の中身で照合
+scripts/rna_near_duplicate.py workflows/rna-near-duplicate.sbatch	Corpus overlap 5: look for near duplicates by the set of detected genes.	コーパスとの重複 5: 検出遺伝子の集合で近い重複を探索
+scripts/rna_identifier_match_deprecated.py scripts/rna_identifier_match_verify_deprecated.py workflows/rna-identifier-match-deprecated.sbatch workflows/rna-identifier-match-verify-deprecated.sbatch	**Do not use.** Matching by cell name, which cannot detect overlap; kept to reproduce the record.	**使用禁止。** 細胞の名前による照合で、重複を検出できない。記録の再現用に残したもの
+# config	Checks on configs, seeds and data	config・seed・データの検査
+scripts/pretrain_config_index.py workflows/pretrain-config-index.sbatch	Write the index of pretraining configs: which was launched when.	事前学習 config の索引（どれをいつ投入したか）を作成
+scripts/list_config_keys.py	List the keys a config can set (source of `README_config_keys.md`).	config で指定できるキーの一覧（`README_config_keys.md` のもと）
+scripts/hparam_inventory.py workflows/hparam-inventory.sbatch	The training hyperparameters of the configs, as a table.	config の学習条件を表に集約
+scripts/check_seed_declarations.py workflows/check-seed-declarations.sbatch	List the seed each config resolves to; fails if one is off the rule.	config ごとの seed の一覧。規則から外れるものがあれば失敗
+scripts/bert_seed_inventory.py workflows/bert-seed-inventory.sbatch	Per BERT run: the seed in the config beside the seed recorded at run time.	BERT の run ごとに、config の seed と実行時に記録された seed を並べて表示
+scripts/gpt2_seed_inventory.py workflows/gpt2-seed-inventory.sbatch	The same for GPT-2.	同上、GPT-2
+scripts/seed_inventory_runs.py workflows/seed-inventory-runs.sbatch	The seed every recent run actually used, across frameworks.	最近の全 run が実際に使った seed（枠組みを問わない）
+scripts/check_global_batch_declarations.py workflows/check-global-batch.sbatch	Check that each config's declared global batch matches its factors.	config が宣言するグローバルバッチが、掛け合わせた値と一致するかの検査
+scripts/check_grid_configs.py	Check that a set of grid configs differ only where intended.	Grid の config どうしが、意図した箇所だけで違うかの検査
+scripts/audit_eval_save_intervals.py	The evaluation and save interval each config uses.	config ごとの評価間隔と保存間隔
+scripts/verify_bert_speed_keys.py workflows/verify-bert-speed-keys.sbatch	The execution settings each BERT config resolves to.	BERT の config ごとの実行設定の実効値
+scripts/verify_tput_arm_configs.py workflows/verify-tput-arm-configs.sbatch	Check that the throughput configs differ only in four execution flags.	速度測定用の config が、4 つの実行フラグだけで違うかの検査
+scripts/audit_data_parameters.py workflows/audit-data-parameters.sbatch	Splits, row length and token totals, measured from the data.	分割・行の長さ・総トークン数をデータから実測
+scripts/audit_corpus_item_counts.py workflows/audit-corpus-item-counts.sbatch	Item counts (cells, records), as opposed to training windows.	学習の窓数ではなく、細胞やレコードの件数を計数
+workflows/readme-dataset-stats.sbatch	Reproduce the dataset statistics in the top-level README.	リポジトリ直下の README にあるデータ統計を再現
+scripts/verify_training_ready.py	Check that a training dataset loads and round-trips.	学習データが正しく読み書きできるかの検査
+scripts/fingerprint_datasets.py workflows/fingerprint-datasets.sbatch	Fingerprint the training datasets, so later changes can be detected.	学習データの指紋を記録し、後の変化を検出できるようにする
+scripts/preserve_learning_source.py workflows/preserve-learning-source.sbatch	MD5 of every file under the `learning_source*` trees.	`learning_source*` 以下の全ファイルの MD5
+scripts/scan_packing_boundary.py workflows/scan-packing-boundary.sbatch	What a packed corpus holds between documents, and whether masking keys on it.	詰めたコーパスの文書の境目に何が入っているかと、マスクがそれを使うかの確認
+scripts/tokenization_samples.py workflows/tokenization-samples.sbatch	Print tokenization samples for every modality.	全モダリティのトークン化の実例を出力
+scripts/check_mlm_special_tokens.py workflows/mlm-special-tokens-check.sbatch	The special-token IDs each BERT config resolves to.	BERT の config ごとの特殊トークンの ID
+scripts/check_mlm_mask_worker_parity.py workflows/check-mlm-mask-worker-parity.sbatch	Does the number of data-loader workers change the masked positions?	データローダの worker 数でマスク位置が変わるかの確認
+scripts/mlm_pad_exclusion_check.py workflows/mlm-pad-exclusion-check.sbatch	Is padding excluded from masking and from the loss?	pad がマスクと loss から除外されているかの確認
+scripts/check_tokenizer_save_race.py workflows/check-tokenizer-save-race.sbatch	Reproduce the race when several runs save the same tokenizer.	複数の run が同じトークナイザを同時に保存するときの競合の再現
+scripts/check_bert_grid_segments.sh	Test the resume guards of `bert-grid.sbatch` with fake checkpoints.	`bert-grid.sbatch` の再開ガードを偽の checkpoint で試験
+scripts/verify_gpt2_pad_loss_mask.py	Check that the GPT-2 loss ignores padding.	GPT-2 の loss が pad を無視しているかの確認
+scripts/verify_weight_decay_2d_only.py	Check that weight decay applies only to 2D weights.	weight decay が 2 次元の重みだけに効いているかの確認
+scripts/probe_bert_read_path.py workflows/probe-bert-read-path.sbatch	Time reading BERT data from Arrow and from a memmap, without a GPU.	BERT のデータ読み出しを Arrow と memmap で計時（GPU 不要）
+# ckpt	Checkpoints: which one is adopted, and rescoring	checkpoint: 採用の確認と採点し直し
+scripts/adopt_best_mlm_checkpoint.py	Pick the checkpoint to adopt from a finished BERT run, by `eval_loss_mask`.	完走した BERT run から `eval_loss_mask` で採用する checkpoint を選択
+scripts/audit_checkpoint_metric_match.py workflows/audit-checkpoint-metric-match.sbatch	Is each BERT run's recorded best checkpoint the one its metric picks?	BERT の run ごとに、記録された最良の checkpoint が指標の選ぶものと一致するかの監査
+scripts/audit_best_checkpoint_exists.py	Does each run still hold the checkpoint at its best point?	最良点の checkpoint が run に残っているかの確認
+scripts/audit_legacy_ckpt.py workflows/audit-legacy-ckpt.sbatch	Does each GPT-2 `ckpt.pt` hold the best weights or the last ones?	GPT-2 の `ckpt.pt` が最良の重みか最終の重みかの判定
+scripts/audit_downstream_uses_of_runs.py workflows/audit-downstream-uses.sbatch	Which downstream results used a given set of runs.	指定した run を使った下流評価の結果の一覧
+scripts/ladder_checkpoint_crosscheck.py workflows/ladder-checkpoint-crosscheck.sbatch	The paper's size series beside the checkpoint-selection error.	論文のサイズ系列と checkpoint の選び方による誤差の対比
+scripts/mlm_lookup_baselines.py workflows/mlm-baselines.sbatch	Model-free BERT baselines, for datasets given by path.	モデルを使わない BERT の基準線。データをパスで指定
+workflows/mlm-baselines-by-config.sbatch	The same baselines, with data, tokenizer and mask rate taken from each config.	同じ基準線。データ・トークナイザ・マスク率を config から取得
+scripts/eval_mlm_checkpoint.py workflows/mlm-plateau-scan.sbatch	Score a saved BERT checkpoint; the job scans a run's checkpoints to find where it flattens.	保存済みの BERT の checkpoint を採点。ジョブは run の checkpoint を順に採点し、平坦になる位置を探索
+scripts/eval_mlm_checkpoint_protein.py	The same scoring with the protein tokenizer.	同じ採点の protein トークナイザ版
+scripts/eval_bert_mlm_accuracy.py	Masked-token accuracy of one BERT checkpoint.	BERT の checkpoint 1 つのマスク予測の正解率
+scripts/eval_gpt2_perplexity.py workflows/eval-ladder-perplexity-gpt2.sbatch	Loss and perplexity over the whole split for GPT-2 sizes.	GPT-2 の各サイズの、分割全体での loss と perplexity
+scripts/gpt2_hf_maxstep_to_nanogpt.py	Build a `ckpt.pt` from a run's last HF-format checkpoint.	run の最後の HF 形式の checkpoint から `ckpt.pt` を作成
+workflows/data/convert-hf-gpt2-to-ckpt.py	Convert an HF-format checkpoint to the `ckpt.pt` the evaluators read.	HF 形式の checkpoint を、評価器が読む `ckpt.pt` に変換
+# report	Inventories, figures and report tables	一覧・図・報告用の表
+scripts/run_inventory_scan.py workflows/run-inventory-scan.sbatch	Walk the run directories: one row per training run.	run の出力先を走査し、1 run 1 行で一覧化
+scripts/downstream_inventory_scan.py workflows/downstream-inventory-scan.sbatch	List the downstream evaluations, each tied to its pretraining run.	下流評価を、採点した事前学習 run と対応づけて一覧化
+scripts/build_run_inventory_page.py workflows/run-inventory-page.sbatch	Build the HTML run-inventory page from those scans.	上の走査結果から run 一覧の HTML を作成
+scripts/run_report_pages.py workflows/run-report-pages.sbatch	One page per run: when, on what code, over what data.	run ごとの 1 ページ。実行時期・コード・データを記載
+scripts/batch_sweep_arm_outputs.py workflows/batch-sweep-arm-outputs.sbatch	Where each batch-size-grid arm writes, and its adopted checkpoint.	バッチサイズ Grid の各 arm の出力先と採用 checkpoint
+scripts/batch2560_arm_outputs.py workflows/batch2560-arm-outputs.sbatch	The same for every arm at one global batch (2,560 by default), with its settings.	同上、特定のグローバルバッチ（既定 2,560）の全 arm。設定値も収録
+scripts/lr_schedule_end_table.py workflows/lr-schedule-end-table.sbatch	How each modality's learning rate ends.	モダリティごとの、学習率の終わり方
+scripts/lr_at_stage_head_tsv.py workflows/lr-at-stage-head.sbatch	The learning rate logged at the start of a continued stage.	継続した段の先頭で記録された学習率
+scripts/gpu_hours_by_modality.py workflows/gpu-hours-by-modality.sbatch	Cumulative GPU-hours per modality, from Slurm.	モダリティごとの累計 GPU 時間（Slurm の記録から）
+scripts/plot_gpu_usage_by_day.py workflows/gpu-usage-figure.sbatch	GPU time per day and modality, as a figure.	日別・モダリティ別の GPU 使用時間の図
+workflows/sample-gpu-utilization.sh	Sample GPU utilization of running jobs from inside their allocation.	走行中のジョブの GPU 使用率を、その割り当ての中から採取
+scripts/summarize_gpu_utilization.py workflows/gpu-utilization-summary.sbatch	Reduce those samples to one row per GPU.	上の採取結果を GPU ごとに 1 行に集計
+scripts/plot_eval_loss_series.py workflows/plot-eval-loss-series.sbatch	Plot the evaluation loss of any set of runs.	任意の run の評価 loss を作図
+scripts/plot_tsv_scaling.py workflows/plot-tsv-scaling.sbatch	Draw loss-against-size figures from an existing curve table.	既存の曲線の表から、loss とサイズの関係を作図
+scripts/report_tsv.py	Write a report TSV that follows the column convention (imported by other scripts).	列の規約に沿った報告用 TSV の書き出し（他のスクリプトから読み込み）
+scripts/verify_report_tsv.py	Check a report TSV against that convention.	報告用 TSV が規約を満たすかの検査
+scripts/build_run_conditions_deck.py workflows/build-run-conditions-deck.sbatch	The run-condition table as a `.pptx` and a TSV.	run の条件一覧を `.pptx` と TSV で作成
+scripts/arch_side_by_side_scan.py workflows/arch-side-by-side-scan.sbatch	Find tables that put two architectures side by side.	2 つのアーキテクチャを横に並べた表を検出
+scripts/collect_bert_order_facts.py	Collect the facts the 2026-09-17 BERT order asks to be reported.	2026-09-17 の BERT の指示が報告を求める事項を run から収集
+scripts/collect_hf_published_eval.py	Collect the evaluation series of models published on Hugging Face.	Hugging Face で公開済みのモデルの評価の系列を収集
+scripts/script_catalogue.py	Write this catalogue from `scripts/script_catalogue.tsv`, and check that no script is missing from it.	`scripts/script_catalogue.tsv` からこの目録を作成し、載っていないスクリプトが無いかを検査
+# evald	Downstream evaluation: fetching the data	下流評価: データの取得
+workflows/data/_eval_data_common.sh	Shared functions for the `eval-data-*.sh` scripts.	`eval-data-*.sh` の共通関数
+workflows/data/eval-data-all.sh	Run every downloader below in turn.	下の取得スクリプトを順にすべて実行
+workflows/data/eval-data-{chebi20,chemllmbench,clinvar,cosmic,deeploc,gnomad,gue,moleculenet,moses,omim,proteingym,replogle-perturb-seq,tabula-sapiens,tape}.sh	Fetch the named benchmark. `omim` needs an API key.	名前にあるベンチマークを取得。`omim` は API キーが必要
+workflows/data/eval-data-{chembl-heldout,molecule-nat-lang,rna-benchmark}.sh	Register a file you already have as the evaluation data.	手元にあるファイルを評価データとして登録
+workflows/data/eval-data-protein-foldability.sh	Build a small UniRef50 reference FASTA.	参照用の小さな UniRef50 の FASTA を作成
+workflows/eval-moleculenet-fetch.sh workflows/eval-moleculenet-fetch.sbatch	Fetch the MoleculeNet CSVs the evaluator reads, and its Slurm job.	評価器が読む MoleculeNet の CSV の取得と、その Slurm ジョブ
+# evalr	Downstream evaluation: running it	下流評価: 実行
+workflows/eval-{chembl-heldout,moleculenet,moses,chemllmbench}.sh	compounds: evaluate one model on the named benchmark.	compounds: 名前にあるベンチマークで 1 モデルを評価
+workflows/eval-{clinvar,cosmic,gnomad,gue}.sh	genome: evaluate one model on the named benchmark.	genome: 名前にあるベンチマークで 1 モデルを評価
+workflows/eval-{deeploc,protein-foldability,tape}.sh	protein: evaluate one model on the named benchmark.	protein: 名前にあるベンチマークで 1 モデルを評価
+workflows/eval-{replogle-perturb-seq,rna-benchmark,tabula-sapiens}.sh	rna: evaluate one model on the named benchmark.	rna: 名前にあるベンチマークで 1 モデルを評価
+workflows/eval-{chebi20,molecule-nat-lang}.sh	molnl: evaluate one model on the named benchmark.	molnl: 名前にあるベンチマークで 1 モデルを評価
+workflows/eval-moleculenet-compounds-gpt2.sbatch	MoleculeNet for the compounds GPT-2 sizes.	compounds GPT-2 の各サイズでの MoleculeNet
+workflows/eval-external-baselines.sh workflows/eval-gpu-external-baselines.sbatch	Evaluate published models (ChemBERTa-2, ESM-2, DNABERT-2) for comparison, and its GPU job.	比較用に公開モデル（ChemBERTa-2・ESM-2・DNABERT-2）を評価。およびその GPU ジョブ
+workflows/eval-gapfill.sh workflows/eval-gpu-gapfill-full.sbatch	Run every model-and-task pair that has a checkpoint but no result yet, and its GPU job.	checkpoint はあるが結果がない組をすべて実行。およびその GPU ジョブ
+workflows/eval-gapfill-finetune.sh workflows/eval-gpu-gapfill-finetune.sbatch	The same for fine-tuned models.	同上、ファインチューニング済みモデル
+workflows/eval-gpu-gapfill.sbatch	A fixed list of pairs that ran out of memory on CPU.	CPU でメモリ不足になった組の固定リストを実行
+workflows/eval-gpu-chebi20-mol-instructions-retry.sbatch	Retry of three failed ChEBI-20 evaluations.	失敗した ChEBI-20 の評価 3 件の再実行
+workflows/eval-matrix-bench.sh	Run a small representative matrix to fill the documentation dashboard.	文書のダッシュボードを埋めるための、代表的な組の小規模な評価
+workflows/eval-report-weekly.sh	Collect all `metrics.json` files into a dated snapshot.	すべての `metrics.json` を日付つきの一覧に集約
+workflows/eval-_smoke.sh	Smoke test of the evaluation framework.	評価の枠組みの動作確認
+workflows/run_rna_benchmark_evaluation.sh	Older standalone rna benchmark pipeline.	以前の、単独で動く rna のベンチマーク評価
+workflows/batch_test_gpt2.sh	Test every GPT-2 checkpoint found under a directory.	ディレクトリ内の GPT-2 の checkpoint を一括で試験
+workflows/gpt2_test_checkpoint.sh	Usage example for testing one GPT-2 checkpoint.	GPT-2 の checkpoint 1 つを試験する使用例
+# old	Earlier campaigns (May to July 2026), kept for the record	以前の作業（2026 年 5〜7 月）の記録
+scripts/run_phase1_1_combine_all.py scripts/run_phase1_2_training_ready.py scripts/run_phase1_2_training_ready_v3.py	compounds data builds replaced by `run_phase1_1_combine_all_v3.py` and `run_phase1_2_training_ready_v4_packed.py`.	`run_phase1_1_combine_all_v3.py` と `run_phase1_2_training_ready_v4_packed.py` に置き換えられた compounds のデータ作成
+scripts/verify_combine_all_dedup.py	Check that combining the compounds sources removes duplicates.	compounds の元データの統合で重複が除去されるかの確認
+scripts/audit_configs_phase0_5.py scripts/apply_phase0_5_config_updates.py scripts/apply_phase1_3_config_updates.py	One-off edits that wrote the production values into the configs, and the audit beside them.	本番の値を config に書き込んだ一度きりの修正と、その監査
+scripts/verify_genome_f2_smallsample.py scripts/verify_streaming_split_equivalence.py	Checks of the genome pipeline rebuild on a small sample.	genome のデータ処理の作り直しを小さな標本で確認
+scripts/analyze_valset_{characterization,histograms}.py	Statistics of the train and validation sets of nine genome subsets.	genome の 9 サブセットの train・valid の統計
+scripts/eval_val_loss_phase4_arrow.py workflows/eval-val-loss-phase4.sh	Re-evaluate the subset checkpoints after the Arrow split was fixed.	Arrow の分割を直した後の、サブセットの checkpoint の再評価
+workflows/eval-subset-pretrain-9runs.sh	Submit the pretraining of the genome subsets (the name is older than its scope).	genome のサブセットの事前学習を投入（名前は範囲が広がる前のもの）
+scripts/eval_encoder_tier_a.py workflows/eval-small-encoder-tier-a.sh	Perplexity and accuracy of the small encoder models on the uncapped corpus.	上限なしのコーパスでの、小型エンコーダモデルの perplexity と正解率
+workflows/eval-{medium,remaining}-gpt2-tier-a.sh	Perplexity of GPT-2 trained with the 50k-row cap and without it.	5 万行の上限ありとなしで学習した GPT-2 の perplexity
+workflows/eval-molnatlang-sizes-tier-a.sh	The same for molnl medium, large and xl.	同上、molnl の medium・large・xl
+workflows/eval-{genome,molnatlang,protein}-old-vs-new-uncapped.sh	The same for GPT-2 small of the named modality.	同上、名前にあるモダリティの GPT-2 small
+scripts/eval_{genome,molnatlang,protein}_tier_b.py workflows/eval-{genome,molnatlang,protein}-tier-b.sh	Where the two models differ, by token and by position.	上の 2 モデルの差を、トークン別・位置別に分解
+scripts/submit_all_mlm_acc.sh scripts/run_all_mlm_acc_sequential.sh scripts/run_all_mlm_acc_rocm.sbatch	BERT accuracy over all models: one job each, one job in sequence, and an AMD version.	全 BERT の正解率。1 モデル 1 ジョブ、1 ジョブで順に実行、AMD GPU 版の 3 通り
+scripts/assemble_genome_seq_tba.py scripts/run_genome_seq_tba_mlm_acc.sbatch	Fill in the missing genome metrics of the earlier paper table.	以前の論文用の表で欠けていた genome の指標の補完
+scripts/collect_metrics_discovery.py scripts/render_metrics_markdown.py scripts/assemble_paper_metrics.py	Collect metrics for the earlier paper tables and render them.	以前の論文用の表に使う指標の収集と整形
+scripts/autopilot/coordinator.py scripts/autopilot/kickoff.sh scripts/autopilot/state/enable_flags.sh	The unattended four-day driver of July 2026: the loop, its start script, its gates. See `scripts/autopilot/README.md`.	2026 年 7 月の 4 日間の無人運転。本体・起動・開始許可の切り替え。詳細は `scripts/autopilot/README.md`
+scripts/autopilot/bootstrap_fastas.sh scripts/autopilot/sbatch/genome_g2_subset_steps1_3.sbatch scripts/autopilot/sbatch/genome_g2_subset_step4.sbatch	autopilot: genome subset data preparation.	autopilot: genome のサブセットのデータ準備
+scripts/autopilot/sbatch/{compounds,subset}_train.sbatch scripts/autopilot/sbatch/subset_smoke.sbatch	autopilot: training jobs and their smoke test.	autopilot: 学習ジョブと動作確認
+scripts/autopilot/kick_lr_sweep.sh scripts/autopilot/sbatch/subset_lr_sweep.sbatch scripts/autopilot/analyzers/aggregate_lr_sweep.py	autopilot: small learning-rate sweep and its summary.	autopilot: 小規模な学習率の走査と集計
+scripts/autopilot/sbatch/kick_lost17_rerun.sh	autopilot: relaunch the 17 subset runs whose best checkpoint was lost.	autopilot: 最良の checkpoint を失ったサブセット 17 本の再学習
+scripts/autopilot/sbatch/bert_seed10_{smoke_debug,prod_path_smoke}.sbatch	autopilot: diagnosis of a subset BERT run that failed at start-up.	autopilot: 起動時に落ちたサブセット BERT の診断
+scripts/autopilot/analyzers/{aggregate_realized_windows,parse_train_log_for_divergence,verify_byte_parity_iter_acgt_segments,verify_subset_configs_resolved}.py	autopilot: window counts, divergence detection, segment parity, config check.	autopilot: 窓数の集計、発散の検知、区間分割の一致確認、config の確認
+# web	Web viewer, experiment tracking, model hub	Web 画面・実験管理・モデル公開
+workflows/web.sh	Start the `molcrawl-web` viewer in development mode.	`molcrawl-web` の画面を開発モードで起動
+workflows/start_api_server.py	Start the experiment-tracking API server.	実験管理の API サーバを起動
+workflows/{setup,start,demo}_experiment_system.sh	Set up (once), start and demonstrate the experiment-tracking system.	実験管理システムの初回設定・起動・実演
+misc/experiment_tracker_sample.py	Sample code for the tracking API; its import path (`src.`) predates the current package.	実験管理 API の見本。import 先（`src.`）は現在のパッケージ構成より前のもの
+workflows/upload_to_huggingface.{py,sh}	Upload a model to the Hugging Face Hub.	Hugging Face Hub へモデルをアップロード
+workflows/test_huggingface_download.{py,sh}	Download a model from the Hub and test it.	Hub からモデルを取得して試験
