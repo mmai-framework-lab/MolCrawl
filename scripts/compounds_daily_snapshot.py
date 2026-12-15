@@ -156,6 +156,18 @@ def main(argv=None) -> int:
     print(f"   running          {state['running']}")
     print(f"   not started      {len(missing)}")
 
+    # Which ones, not just how many. "not started 24" was read as a backlog of work
+    # owed on 2026-12-15, when every one of the 24 was a stage 2 or stage 3 arm that
+    # the 2026-12-01 rule had not called. The stage is what settles that question, so
+    # it is printed; an arm from the original inventory carries no stage and is shown
+    # as stage 1.
+    if missing:
+        print(f"\n-- the {len(missing)} arm(s) not started --")
+        for a in sorted(missing, key=lambda a: (a["size"], int(a["batch"]),
+                                                str(a.get("stage", "1")))):
+            print(f"   {a['size']:<6} b{str(a['batch']):<5} {a['lr']:>9}  "
+                  f"stage {a.get('stage', '1')}")
+
     live = [r for r in summary if r["ended"] == "running"]
     print(f"\n-- the {len(live)} arm(s) still running --")
     if not live:
