@@ -87,6 +87,37 @@ def test_a_handled_job_is_not_counted_among_the_ones_needing_action(tmp_path, ca
     assert "385999" in out.split("既に対処済み")[0]
 
 
+def test_a_handled_cancelled_job_is_set_aside_too(tmp_path, capsys, monkeypatch):
+    """CANCELLED is reported as a state the checker does not classify, not as one to
+    act on, so the set-aside has to reach that list as well.
+
+    On 2026-12-14 three compounds xl segments were cancelled on purpose and
+    resubmitted under new ids. They were named in the handled file with that reason,
+    and the next day's check still printed all three under the unknown states,
+    because the set-aside was taken from the actionable list alone.
+    """
+    rows = {
+        "424777": {"job_id": "424777", "name": "mc-cmp-bert-xl-b256-s4",
+                   "state": "CANCELLED", "elapsed": "00:00:00",
+                   "end": "2026-12-14T10:57:12"},
+        "424999": {"job_id": "424999", "name": "cancelled-by-nobody",
+                   "state": "CANCELLED", "elapsed": "00:00:00",
+                   "end": "2026-12-14T11:00:00"},
+    }
+    monkeypatch.setattr(K, "sacct", lambda ids: rows)
+    handled = tmp_path / "handled.tsv"
+    handled.write_text("job_id\twhy\n424777\t550364 として出し直した\n",
+                       encoding="utf-8")
+
+    K.main(["--job", "424777", "--job", "424999", "--handled", str(handled)])
+    out = capsys.readouterr().out
+    assert "状態が分からない: 1 件" in out
+    assert "既に対処済み: 1 件" in out
+    assert "550364 として出し直した" in out
+    before = out.split("既に対処済み")[0]
+    assert "424999" in before and "424777" not in before
+
+
 def test_without_a_handled_list_nothing_changes(capsys, monkeypatch):
     rows = {"384933": {"job_id": "384933", "name": "dead-arm-L1", "state": "FAILED",
                        "elapsed": "00:00:29", "end": "2026-11-23T12:46:21"}}
