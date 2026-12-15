@@ -16,6 +16,10 @@ For comprehensive documentation including environment setup details, dataset gui
 
 Before contributing code, read the **[Coding Conventions](docs/12-development/CODING_CONVENTIONS.md)**.
 
+What each script under `scripts/` and `workflows/` is for: the
+**[Script catalogue](scripts/README.md)** ([日本語](scripts/README.ja.md)), generated from
+`scripts/script_catalogue.tsv` by `scripts/script_catalogue.py`.
+
 Which pretraining config was launched on which day, and what each one is: the
 **[Pretraining config index](molcrawl/tasks/pretrain/configs/README.md)** ([日本語](molcrawl/tasks/pretrain/configs/README.ja.md)), generated from
 Slurm accounting and the jobs' logs by `scripts/pretrain_config_index.py`

@@ -3,7 +3,10 @@
 Workflow scripts for data preparation, model training, evaluation, and maintenance for the RIKEN Dataset Foundational Model project.
 
 **Last Updated**: March 28, 2026
-**Total Scripts**: 91 (Shell: 89, Python: 2)
+
+> **Looking for what a script does?** See the **[script catalogue](../scripts/README.md)**, which lists every script
+> under `workflows/` and `scripts/`. This page is the usage guide for the original step-by-step scripts. It describes
+> the 91 scripts that existed in March 2026 and does not cover the Slurm jobs and submitters added since.
 
 ## Table of Contents
 
@@ -528,7 +531,7 @@ source molcrawl/core/env.sh
 
 ## 📝 Script Categories
 
-This directory contains 91 scripts (Shell: 89, Python: 2):
+As of March 2026 this directory contained 91 scripts (Shell: 89, Python: 2):
 
 ### 🔍 **Evaluation Scripts** (9 scripts)
 
