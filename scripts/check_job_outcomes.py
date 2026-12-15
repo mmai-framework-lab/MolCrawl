@@ -187,9 +187,18 @@ def main(argv=None) -> int:
         spare_ids = {r["job_id"] for r in spares}
         actionable = [r for r in actionable if r["job_id"] not in spare_ids]
     handled = read_handled(args.handled) if args.handled else {}
-    set_aside = [r for r in actionable if r["job_id"] in handled]
-    actionable = [r for r in actionable if r["job_id"] not in handled]
     unknown = [r for r in rows.values() if r["state"] not in BENIGN | ACTIONABLE]
+    # --handled has to cover both lists, and for CANCELLED it is the second one that
+    # matters. CANCELLED is in neither ACTIONABLE nor BENIGN, so a cancelled job is
+    # reported under "the state is not known" rather than among the jobs to act on.
+    # The set-aside was drawn from `actionable` alone, so naming a cancelled job in
+    # the handled file did nothing: the three compounds xl segments cancelled on
+    # 2026-12-14 and resubmitted were listed there and still printed as unknown. A
+    # job somebody has already answered for is answered for whichever of the two
+    # lists it would otherwise appear in.
+    set_aside = [r for r in actionable + unknown if r["job_id"] in handled]
+    actionable = [r for r in actionable if r["job_id"] not in handled]
+    unknown = [r for r in unknown if r["job_id"] not in handled]
 
     print(f"  照会 {len(ids)} 件 / Slurm が返した {len(rows)} 件")
     for label, group in (("★対処が要る", actionable), ("状態が分からない", unknown)):
