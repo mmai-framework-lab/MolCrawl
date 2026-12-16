@@ -93,3 +93,21 @@ def test_half_written_newest_checkpoint_falls_back_one(tmp_path):
     got = summarise_arm(run, budget=75600)
     assert got["status"] == "reached"
     assert got["min_value"] == 2.64
+
+
+def test_value_at_budget_is_separate_from_the_minimum(tmp_path):
+    # Item 1.5 of the judgment of 2026-12-16 asks for both. A schedule that decays
+    # can leave the budget step above the best point, and reporting one as the other
+    # would hide exactly that.
+    run = write_run(tmp_path, "rna-large-b4096-lr4p3e4",
+                    [(25200, 2.70), (50400, 2.63), (75600, 2.66)])
+    got = summarise_arm(run, budget=75600)
+    assert got["min_value"] == 2.63
+    assert got["value_at_budget"] == 2.66
+    assert round(got["last_minus_min"], 6) == 0.03
+
+
+def test_value_at_budget_is_empty_before_the_arm_gets_there(tmp_path):
+    run = write_run(tmp_path, "rna-large-b4096-lr4p3e4", [(25200, 2.70), (42000, 2.66)])
+    got = summarise_arm(run, budget=75600)
+    assert got["value_at_budget"] is None

@@ -86,7 +86,8 @@ CELL_COLUMNS = [
 ARM_COLUMNS = [
     "arch", "size", "batch", "multiplier", "lr", "run", "status",
     "budget_steps", "last_step", "consumed_fraction",
-    "min_value", "min_step", "last_value", "eval_points", "metric",
+    "min_value", "min_step", "value_at_budget", "last_value", "last_minus_min",
+    "eval_points", "metric",
 ]
 
 
@@ -131,6 +132,12 @@ def summarise_arm(run: Path, budget: int) -> dict:
         return {"status": "missing"}
     last_step, last_value = points[-1]
     min_step, min_value = min(points, key=lambda p: p[1])[0], min(p[1] for p in points)
+    # Item 1.5 of the judgment of 2026-12-16 asks for the value at the budget
+    # separately from the minimum, because a schedule that decays to zero can leave
+    # the end above the best point and the two then say different things. Empty for
+    # an arm that has not got there: there is no value to put, and carrying the last
+    # one under this name would read as if it had.
+    at_budget = next((v for s, v in points if s == budget), None)
     if last_step >= budget:
         status = "reached"
     elif last_value >= DEGENERATE_THRESHOLD:
@@ -139,7 +146,8 @@ def summarise_arm(run: Path, budget: int) -> dict:
         status = "running"
     return {
         "status": status, "last_step": last_step, "last_value": last_value,
-        "min_step": min_step, "min_value": min_value, "eval_points": len(points),
+        "min_step": min_step, "min_value": min_value, "value_at_budget": at_budget,
+        "last_minus_min": last_value - min_value, "eval_points": len(points),
         "source": state,
     }
 
@@ -176,7 +184,11 @@ def build(runs: Path):
                                           if "last_step" in got else ""),
                     "min_value": (f"{got['min_value']:.6f}" if "min_value" in got else ""),
                     "min_step": got.get("min_step", ""),
+                    "value_at_budget": (f"{got['value_at_budget']:.6f}"
+                                        if got.get("value_at_budget") is not None else ""),
                     "last_value": (f"{got['last_value']:.6f}" if "last_value" in got else ""),
+                    "last_minus_min": (f"{got['last_minus_min']:+.6f}"
+                                       if "last_minus_min" in got else ""),
                     "eval_points": got.get("eval_points", ""),
                     "metric": METRIC,
                 })
