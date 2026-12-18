@@ -1,7 +1,7 @@
 """The launch plan of workflows/submit-rna-batch-sweep.sh, checked without queueing.
 
 The submitter runs days after the probe, with nobody watching the step that joins the
-two files. A mistake in that join is a wrong link count on 70 chains, which shows up
+two files. A mistake in that join is a wrong link count on every chain, which shows up
 as arms that stop short of the budget. So the plan is exercised here against a
 synthetic table, with DRY_RUN set, and the link counts are checked against the
 arithmetic the directive fixes.
@@ -23,6 +23,11 @@ import rna_batch_sweep_arms as A  # noqa: E402
 
 REPO = os.path.normpath(os.path.join(os.path.dirname(__file__), "..", ".."))
 SUBMITTER = os.path.join(REPO, "workflows", "submit-rna-batch-sweep.sh")
+#: The arm count, derived from the inventory the submitter reads rather than
+#: restated: what this file checks is that the plan covers the inventory, and
+#: the absolute number is pinned in test_rna_batch_sweep.py.
+TOTAL_ARMS = len(A.arms("current", A.GRACE_BLOCKS, True))
+
 #: One arm of batch 2,560 would run this many steps for the whole budget, and the
 #: wall clock of every arm is this times its rate whatever its batch.
 REFERENCE_STEPS = 120_960
@@ -65,10 +70,10 @@ def plan(tmp_path):
     return rates, out.stdout
 
 
-def test_the_plan_covers_all_seventy_arms(plan):
+def test_the_plan_covers_every_arm(plan):
     _, text = plan
-    assert re.search(r"=== rna batch-size grid: 70 arms,", text), text[:400]
-    assert len(re.findall(r"^  (bert|gpt2) ", text, re.M)) == 70
+    assert re.search(rf"=== rna batch-size grid: {TOTAL_ARMS} arms,", text), text[:400]
+    assert len(re.findall(r"^  (bert|gpt2) ", text, re.M)) == TOTAL_ARMS
 
 
 def test_each_arm_gets_the_links_its_measured_rate_needs(plan):
@@ -86,7 +91,7 @@ def test_each_arm_gets_the_links_its_measured_rate_needs(plan):
         need = -(-want_hours // SEGMENT_HOURS)        # ceiling
         assert links == need + 1, f"{line}: expected {need:.0f} + 1 spare"
         seen += 1
-    assert seen == 70
+    assert seen == TOTAL_ARMS
 
 
 def test_the_wall_clock_does_not_depend_on_the_batch(plan):
