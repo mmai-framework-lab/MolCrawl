@@ -23,9 +23,13 @@ Each arm is summarised from the ``log_history`` of the newest checkpoint's
     reached value   the minimum of the ``eval_loss_mask`` series, and its step
     status          reached / collapsed / running / missing
 
-``collapsed`` is decided mechanically: the arm is short of its budget and its
-last recorded evaluation sits at or above the detector's threshold (9.0, which
-is below the no-context baseline of 9.3710 that the collapsed arms return to).
+``collapsed`` is decided mechanically: the arm is short of its budget, it is
+past the detector's grace window, and its last recorded evaluation sits at or
+above the detector's threshold (9.0, which is below the no-context baseline of
+9.3710 that the collapsed arms return to). The grace window is part of the test
+because an arm that has just started is at that baseline for an honest reason --
+``rna-large-b4096-lr4p3e4`` read 9.3724 at step 672 on its first day -- and
+calling that collapsed would retire an arm on its first evaluation.
 ``running`` is every other arm short of budget.
 
 Item 2 of the judgment of 2026-12-18 narrows what the cell columns may be read
@@ -66,6 +70,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from scripts.rna_batch_sweep_arms import (  # noqa: E402
     BATCHES,
     DEGENERATE_THRESHOLD,
+    GRACE_BLOCKS,
     SIZES,
     lr_slug,
     multipliers_for,
@@ -131,7 +136,16 @@ def series(state: Path) -> list[tuple[int, float]]:
     return [(h["step"], h[METRIC]) for h in history if METRIC in h]
 
 
-def summarise_arm(run: Path, budget: int) -> dict:
+def grace_steps(batch: int) -> int:
+    """How far an arm runs before the collapse detector is allowed to fire.
+
+    The detector counts blocks, not steps, so the same window is a different
+    number of steps on every batch: 52,000 steps at 256 and 3,250 at 4,096.
+    """
+    return GRACE_BLOCKS // batch
+
+
+def summarise_arm(run: Path, budget: int, grace: int = 0) -> dict:
     if not run.is_dir():
         return {"status": "missing"}
     state = newest_trainer_state(run)
@@ -150,7 +164,7 @@ def summarise_arm(run: Path, budget: int) -> dict:
     at_budget = next((v for s, v in points if s == budget), None)
     if last_step >= budget:
         status = "reached"
-    elif last_value >= DEGENERATE_THRESHOLD:
+    elif last_step >= grace and last_value >= DEGENERATE_THRESHOLD:
         status = "collapsed"
     else:
         status = "running"
@@ -191,7 +205,7 @@ def build(runs: Path):
             for multiplier in configured:
                 lr = scaled_rate(ARCH, size, batch, multiplier)
                 name = f"rna-{size}-b{batch}-lr{lr_slug(lr)}"
-                got = summarise_arm(runs / name, budget)
+                got = summarise_arm(runs / name, budget, grace_steps(batch))
                 counts[got["status"]] += 1
                 arm_rows.append({
                     "arch": ARCH, "size": size, "batch": batch,

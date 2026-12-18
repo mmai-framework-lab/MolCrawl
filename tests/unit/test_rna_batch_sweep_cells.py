@@ -24,6 +24,7 @@ from scripts.rna_batch_sweep_cells import (  # noqa: E402
     LOWEST,
     ONLY,
     build,
+    grace_steps,
     position,
     summarise_arm,
 )
@@ -65,11 +66,12 @@ def test_arm_that_reached_its_budget(tmp_path):
 
 
 def test_arm_that_returned_to_the_baseline_is_collapsed(tmp_path):
-    # Short of budget and the last evaluation is at the detector's threshold or
-    # above: this is what the five stopped arms of the grid look like.
+    # Short of budget, well past the grace window, and the last evaluation is at
+    # the detector's threshold or above: this is what the five stopped arms of
+    # the grid look like.
     run = write_run(tmp_path, "rna-small-b2048-lr3p76e4",
                     [(72576, 2.73), (75936, 2.77), (77280, 9.39)])
-    got = summarise_arm(run, budget=151200)
+    got = summarise_arm(run, budget=151200, grace=grace_steps(2048))
     assert got["status"] == "collapsed"
     # The reached value is the minimum from before the collapse, not the end.
     assert got["min_value"] == 2.73
@@ -183,3 +185,38 @@ def test_a_collapsed_arm_is_counted_but_not_called_tried(tmp_path):
     # Nothing can move any more, so the cell is settled even with a stopped arm.
     assert row["cell_complete"] == "yes"
     assert budget == int(row["budget_steps"])
+
+
+def test_the_grace_window_is_the_detectors_window_in_steps():
+    # The detector counts blocks, so one window is a different step count per
+    # batch. These two ends are what the grid actually runs under.
+    assert grace_steps(4096) == 3250
+    assert grace_steps(256) == 52000
+
+
+def test_an_arm_at_the_baseline_on_its_first_day_is_not_collapsed(tmp_path):
+    # rna-large-b4096-lr4p3e4 read 9.3724 at step 672 on the day it started.
+    # That is the no-context baseline reached from above, not a return to it:
+    # the detector itself cannot fire for another 2,578 steps, and a table that
+    # retires the arm here would report a collapse the run never had.
+    run = write_run(tmp_path, "rna-large-b4096-lr4p3e4", [(336, 9.41), (672, 9.3724)])
+    got = summarise_arm(run, budget=75600, grace=grace_steps(4096))
+    assert got["status"] == "running"
+
+
+def test_a_newly_started_arm_is_listed_as_running_in_its_cell(tmp_path):
+    # The whole cell, not just the arm: before the grace window was applied the
+    # added large b4096 arm fell out of multipliers_running and the cell read as
+    # though nothing had been added to it.
+    size, batch = "large", 4096
+    for multiplier, points in ((0.7, [(37800, 2.70), (75600, 2.66)]),
+                               (1.0, [(37800, 2.68), (75600, 2.64)]),
+                               (1.4, [(37800, 2.67), (75600, 2.637)]),
+                               (2.0, [(336, 9.41), (672, 9.3724)])):
+        write_run(tmp_path, arm_dir(size, batch, multiplier), points)
+
+    row = cell_row(build(tmp_path)[0], size, batch)
+    assert row["multipliers_running"] == "2"
+    assert row["arms_collapsed"] == 0
+    assert row["multipliers_tried"] == "0.7,1,1.4"
+    assert row["best_multiplier"] == "1.4"
