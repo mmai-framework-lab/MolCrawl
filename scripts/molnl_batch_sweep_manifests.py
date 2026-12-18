@@ -281,20 +281,26 @@ def main(argv=None) -> int:
     check_name(args.out)
 
     arms = read_arms(args.arms)
-    rows, missing, problems = [], [], 0
+    rows, missing, held, problems = [], [], [], 0
     for arm in arms:
         row, manifest_path, bad = row_for(arm, args.runs_root, args.configs,
                                           args.submit_record)
         if row is None:
-            missing.append((arm, manifest_path))
+            # 2026-12-14 item 1: an arm the staged search stopped is not an arm that
+            # has yet to start. Both have no manifest; only one is ever going to.
+            (held if arm.get("not_launched") else missing).append((arm, manifest_path))
             continue
         rows.append(row)
         problems += len(bad)
 
-    print(f"=== {len(arms)} arms; {len(rows)} with a manifest, {len(missing)} without ===")
+    print(f"=== {len(arms)} arms; {len(rows)} with a manifest, "
+          f"{len(held)} stopped by the staged search, {len(missing)} not started ===")
     for arm, path in missing:
         print(f"  -- not started yet: {arm['arch']} {arm['size']} batch {arm['batch']} "
               f"lr {arm['lr']}  ({path})")
+    for arm, _ in held:
+        print(f"  -- not launched: {arm['arch']} {arm['size']} batch {arm['batch']} "
+              f"lr {arm['lr']} (x{arm['lr_multiplier']}) -- {arm['not_launched']}")
     for row in rows:
         if row["disagreements"]:
             print(f"  ** {row['arm']}")
@@ -321,6 +327,9 @@ def main(argv=None) -> int:
             f"{compared} values compared over {len(rows)} arms, {problems} "
             f"disagreement(s); a disagreeing arm names them in its own column",
             f"{len(missing)} of {len(arms)} arms have no manifest yet and have no row",
+            f"a further {len(held)} have none because the staged search stopped before "
+            f"them and they will not run; the reason is in the arm inventory's "
+            f"not_launched column",
             "an empty value cell is one the manifest does not record",
         ],
         "job": os.environ.get("SLURM_JOB_ID") or None,

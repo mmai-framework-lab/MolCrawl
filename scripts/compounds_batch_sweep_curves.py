@@ -465,6 +465,14 @@ def main(argv=None) -> int:
             "budget only for an arm whose steps_reached equals steps_planned",
             "best_fraction_of_budget = best_step / steps_planned, and "
             "final_minus_best = final_value - best_value (2026-11-20 §5)",
+            # The warning on stdout was printed and missed when the 2026-12-15 TSVs
+            # were made, and the file that came out called ten collapse-stopped arms
+            # "running". A caveat that belongs to the numbers belongs in the file
+            # that carries them, not only in the log of the job that wrote it.
+            *([] if args.logs or args.arch != "bert" else [
+                "WRITTEN WITHOUT --logs: a collapse-stop is not visible here, so "
+                "ended says running for every arm short of its budget, whether it "
+                "was stopped or not, and collapsed only sees the last value"]),
             (f"collapsed = yes when the final value is at or above "
              f"{DEGENERATE_FLOOR}, the degenerate floor measured for this corpus"
              if args.arch == "gpt2" else

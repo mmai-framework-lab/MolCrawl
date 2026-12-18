@@ -235,6 +235,43 @@ DOWNWARD_SCOPE_1130 = (("bert", "small", 256), ("bert", "small", 512),
                        ("bert", "small", 1024))
 DOWNWARD_OUT_OF_SCOPE = (("bert", "xl", 4096),)
 
+#: 2026-12-14. The staged search derives a rate before it knows whether it will be
+#: needed, and the rate below is submitted only if the one above came out below the
+#: cell's lowest value so far. Six derived arms were stopped that way and will never
+#: run, so the inventory holds rows no output will ever answer to. Keeping the rows is
+#: the 2026-12-14 answer's item 1: dropping them would erase the record that the search
+#: went down in steps and stopped on a measurement. Marking them is what lets the
+#: summary tell "stopped by the rule" from "has not run yet".
+#:
+#: The rule is the one recorded in report/molnl-judgment-2026-11-30b-response.md §2:
+#: 0.35 goes out only in the cells where 0.5 came below the cell's best, and a cell
+#: where it did not comes to a stop. 0.25 sits behind 0.35 the same way.
+#:
+#: The values are read off report/rt1-molnl-bsweep-arm-summary-20261211.tsv, the pass
+#: in which every arm of the grid had reached its planned step.
+#:
+#: small batch 1,024 is worded differently on purpose, and the wording is the same §2's:
+#: its 0.7 and 1.0 are 0.000029 apart, an order below the 0.000280 systematic difference
+#: between chunk counts measured in the 2026-11-20 directive's §15, so this grid cannot
+#: say which of the two is the cell's optimum. The rule still stops there -- 0.5 did not
+#: come below what the cell had -- but the reason does not name a winning rate.
+NOT_LAUNCHED_BY_RULE = {
+    ("bert", "small", 256, 0.35):
+        "staged search stopped: 0.5x reached 0.091932, not below the cell's 0.089603",
+    ("bert", "small", 256, 0.25):
+        "staged search stopped: 0.5x reached 0.091932, not below the cell's 0.089603",
+    ("bert", "small", 512, 0.35):
+        "staged search stopped: 0.5x reached 0.083507, not below the cell's 0.079673",
+    ("bert", "small", 512, 0.25):
+        "staged search stopped: 0.5x reached 0.083507, not below the cell's 0.079673",
+    ("bert", "small", 1024, 0.35):
+        "staged search stopped: 0.5x reached 0.078186, not below the cell's lowest "
+        "0.075041 (which rate is this cell's optimum is not resolvable here)",
+    ("bert", "small", 1024, 0.25):
+        "staged search stopped: 0.5x reached 0.078186, not below the cell's lowest "
+        "0.075041 (which rate is this cell's optimum is not resolvable here)",
+}
+
 #: 2026-12-07. The answer brings the recorded cell in. Once bert xl batch 512 was
 #: widened upward and its winner moved inside, xl batch 4,096 is the only cell of the
 #: twenty whose best still sits on an edge of what was swept, and a grid is read on
@@ -589,7 +626,7 @@ COLUMNS = ["arch", "size", "batch", "lr", "lr_multiplier", "lr_slug", "steps",
            "epochs", "eval_points", "micro_batch", "grad_accum", "world_size",
            "expected_global_batch", "eval_batch", "eval_blocks", "min_lr",
            "lr_decay_iters", "judge_metric", "micro_batch_set", "origin", "config",
-           "out_dir"]
+           "out_dir", "not_launched"]
 
 
 def three_sig(value: float) -> float:
@@ -772,6 +809,10 @@ def arms(which_set: str, extension: bool = False, extend_down: bool = False,
                         "judge_metric": JUDGE_METRIC[arch],
                         "micro_batch_set": which_set,
                         "origin": origin,
+                        # Empty for every arm that was submitted, so a reader can
+                        # test the column rather than a list of exceptions.
+                        "not_launched": NOT_LAUNCHED_BY_RULE.get(
+                            (arch, size, batch, multiplier), ""),
                         "config": "molcrawl/tasks/pretrain/configs/molecule_nat_lang/"
                                   f"{stem}.py",
                         # The architecture is in the name because on this modality
@@ -1029,6 +1070,39 @@ def check(rows, which_set: str) -> int:
                           f"added {lr:.2e} (x{multiplier}) is not below the cell's "
                           f"bottom {bottom:.2e}")
 
+    # Every arm the staged search stopped must name a row that exists, and no arm
+    # that ran may carry the mark. A key that matches nothing is the failure this
+    # catches: the mark would silently do nothing and the summary would go back to
+    # reporting the arm as missing.
+    print("\n  --- arms the staged search stopped (2026-12-14, item 1) ---")
+    #: The six arms live in the 2026-11-30 downward extension. A derivation that was
+    #: not asked for that extension does not contain them, and must not be faulted for
+    #: their absence -- the base 68-arm derivation is checked on its own terms.
+    widened = {(r["arch"], r["size"], int(r["batch"])) for r in rows
+               if r["origin"] == "extend-down-1130-lr"}
+    declared = {k: v for k, v in NOT_LAUNCHED_BY_RULE.items() if k[:3] in widened}
+    marked = [r for r in rows if r["not_launched"]]
+    keys = {(r["arch"], r["size"], int(r["batch"]), float(r["lr_multiplier"]))
+            for r in marked}
+    unmatched = sorted(k for k in declared if k not in keys)
+    for key in unmatched:
+        problems += 1
+        print(f"  ** {key[0]} {key[1]} batch {key[2]} x{key[3]}: the inventory has no "
+              f"such arm, so the mark would do nothing")
+    ok = len(marked) == len(declared)
+    if not ok:
+        problems += 1
+    if not declared and not marked:
+        print("  ok marked arms      0 (this derivation does not carry the "
+              "2026-11-30 downward extension the six arms belong to)")
+    else:
+        print(f"  {'ok' if ok else '**'} marked arms      {len(marked)} "
+              f"(declared {len(declared)})")
+    for row in sorted(marked, key=lambda r: (r["size"], int(r["batch"]),
+                                             -float(r["lr_multiplier"]))):
+        print(f"     {row['size']} b{row['batch']} x{row['lr_multiplier']} "
+              f"lr {row['lr']}  {row['not_launched']}")
+
     rates = sum(len(EXPECTED_LR[a][s][b])
                 for a in EXPECTED_LR for s in SIZES for b in BATCHES)
     print(f"\n  compared: {rates} rates, {2 * len(BATCHES)} step counts, "
@@ -1127,7 +1201,9 @@ def main(argv=None) -> int:
             "the 68 arms with origin grid-1120 ran 2026-11-20 to 11-25 and are "
             "reported in rt1-molnl-bsweep-arm-summary-20261125.tsv; rows with "
             "origin extend-1126-lr or extend-1126-shape were submitted 2026-11-27; "
-            "rows with origin extend-down-1130-lr have not run",
+            "of the nine rows with origin extend-down-1130-lr the three at 0.5x ran "
+            "from 2026-12-01 and the six below them were stopped by the staged "
+            "search, which the not_launched column gives the reason for",
             "extension (2026-11-26 answer): three rates above the top of every cell "
             "whose top rate won (§8.2, BERT only), and one arm at two more block "
             "counts (§15)" if args.extension else

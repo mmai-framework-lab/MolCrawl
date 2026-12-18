@@ -58,7 +58,11 @@ def test_the_outermost_multiplier_winning_calls_for_another_rate():
     got = verdicts(arms, rows)[("xl", 1024)]
     assert got["verdict"] == "calls for another rate"
     assert got["best_lr"] == "3.98e-05"
-    assert got["next_multiplier"] == 1.96
+    assert got["direction"] == "up"
+    # 2.0, not 1.4 x 1.4. The multipliers are the rounded numbers the directives and
+    # the configs are written with; the three xl arms launched on 2026-12-15 all
+    # carry 2.00, while the daily check printed 1.96 (2026-12-15 judgment, §4).
+    assert got["next_multiplier"] == 2.0
 
 
 def test_a_best_inside_the_swept_range_closes_the_cell():
@@ -85,15 +89,53 @@ def test_one_arm_still_running_leaves_the_cell_unjudged():
 
 
 def test_a_collapsed_arm_above_the_winner_still_bounds_the_cell():
-    """A collapsed arm is dropped from the comparison but not from the sweep: the
-    winner below it did not sit at the edge of what was tried, so nothing is called
-    for."""
+    """A collapsed arm is dropped from the comparison but not from the sweep.
+
+    It bounds the cell from above, so nothing is called for on that side. It does
+    not bound it from below: 2.0 is the lowest rate this cell tried, so the rule
+    reaches downward instead. This is what compounds_batch_sweep_cells.py already
+    says about the same two arms -- it ranks the best among every rate the cell ran,
+    collapsed ones included, and calls rank 1 of 2 `lowest` -- and what
+    compounds_batch_sweep_added_arms.py turns into a downward extension.
+
+    Until 2026-12-15 this test asserted `closed`, because cell_verdict compared the
+    best only against the highest rate tried. The grid's own small b512 is the case
+    that exposed it: best at the lowest of three rates, reported closed.
+    """
     arms = [arm("medium", 512, "2.50e-04", 2.0), arm("medium", 512, "3.51e-04", 2.8)]
     rows = [summary("medium", 512, "2.50e-04", 0.066188),
             summary("medium", 512, "3.51e-04", 0.077918, ended="collapse-stop")]
     got = verdicts(arms, rows)[("medium", 512)]
-    assert got["verdict"] == "closed"
+    assert got["verdict"] == "calls for another rate"
     assert got["best_lr"] == "2.50e-04"
+    assert got["direction"] == "down"
+    assert got["next_multiplier"] == 1.4
+
+
+def test_a_best_at_the_lowest_rate_tried_calls_downward():
+    """small b512 on 2026-12-15: 0.5 beat 0.7 by 0.000013 and 1.0 never learned, so
+    the best sat at the lowest rate the cell had tried. The rule is written without a
+    direction, and the ladder's step below 0.5 is 0.35."""
+    arms = [arm("small", 512, "2.24e-04", 0.5),
+            arm("small", 512, "3.13e-04", 0.7),
+            arm("small", 512, "4.47e-04", 1.0)]
+    rows = [summary("small", 512, "2.24e-04", 0.067095),
+            summary("small", 512, "3.13e-04", 0.067108),
+            summary("small", 512, "4.47e-04", 0.143317)]
+    got = verdicts(arms, rows)[("small", 512)]
+    assert got["verdict"] == "calls for another rate"
+    assert got["direction"] == "down"
+    assert got["next_multiplier"] == 0.35
+
+
+def test_the_ladder_ends_rather_than_multiplying_past_itself():
+    """A cell whose best is the ladder's last rung has nothing further out to call."""
+    arms = [arm("small", 256, "1.11e-04", 0.35), arm("small", 256, "7.91e-05", 0.25)]
+    rows = [summary("small", 256, "1.11e-04", 0.0671),
+            summary("small", 256, "7.91e-05", 0.0669)]
+    got = verdicts(arms, rows)[("small", 256)]
+    assert got["verdict"] == "closed at the end of the ladder"
+    assert got["next_multiplier"] is None
 
 
 def test_an_arm_the_inventory_names_but_nobody_ran_is_not_counted():
