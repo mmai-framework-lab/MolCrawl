@@ -23,10 +23,24 @@ Each arm is summarised from the ``log_history`` of the newest checkpoint's
     reached value   the minimum of the ``eval_loss_mask`` series, and its step
     status          reached / collapsed / running / missing
 
-``collapsed`` is decided mechanically: the arm is short of its budget and its
-last recorded evaluation sits at or above the detector's threshold (9.0, which
-is below the no-context baseline of 9.3710 that the collapsed arms return to).
+``collapsed`` is decided mechanically: the arm is short of its budget, it is
+past the detector's grace window, and its last recorded evaluation sits at or
+above the detector's threshold (9.0, which is below the no-context baseline of
+9.3710 that the collapsed arms return to). The grace window is part of the test
+because an arm that has just started is at that baseline for an honest reason --
+``rna-large-b4096-lr4p3e4`` read 9.3724 at step 672 on its first day -- and
+calling that collapsed would retire an arm on its first evaluation.
 ``running`` is every other arm short of budget.
+
+Item 2 of the judgment of 2026-12-18 narrows what the cell columns may be read
+from. An arm that is still running has not answered anything yet, so it is kept
+out of ``multipliers_tried``, out of the winner, and out of the position: those
+three describe the arms that reached their budget and nothing else. The arms
+still running are not dropped -- they get a column of their own,
+``multipliers_running`` -- and every arm, running or stopped, keeps its own row
+in the per-arm table. A cell whose arms have all yet to reach the budget
+therefore has an empty winner and an empty position rather than a provisional
+one, which is the state the xl row is in while its arms run.
 
 One limit of the source, worth knowing before the step numbers are used: BERT
 writes no marker when the detector fires, and the evaluations between the last
@@ -56,6 +70,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from scripts.rna_batch_sweep_arms import (  # noqa: E402
     BATCHES,
     DEGENERATE_THRESHOLD,
+    GRACE_BLOCKS,
     SIZES,
     lr_slug,
     multipliers_for,
@@ -76,7 +91,7 @@ ONLY = "only_multiplier_tried"
 
 CELL_COLUMNS = [
     "arch", "size", "batch", "budget_steps", "arms_total",
-    "multipliers_tried", "rates_tried",
+    "multipliers_tried", "rates_tried", "multipliers_running",
     "best_multiplier", "best_lr", "best_value", "best_step", "best_arm_status",
     "best_position",
     "arms_reached", "arms_collapsed", "arms_running", "arms_missing",
@@ -121,7 +136,16 @@ def series(state: Path) -> list[tuple[int, float]]:
     return [(h["step"], h[METRIC]) for h in history if METRIC in h]
 
 
-def summarise_arm(run: Path, budget: int) -> dict:
+def grace_steps(batch: int) -> int:
+    """How far an arm runs before the collapse detector is allowed to fire.
+
+    The detector counts blocks, not steps, so the same window is a different
+    number of steps on every batch: 52,000 steps at 256 and 3,250 at 4,096.
+    """
+    return GRACE_BLOCKS // batch
+
+
+def summarise_arm(run: Path, budget: int, grace: int = 0) -> dict:
     if not run.is_dir():
         return {"status": "missing"}
     state = newest_trainer_state(run)
@@ -140,7 +164,7 @@ def summarise_arm(run: Path, budget: int) -> dict:
     at_budget = next((v for s, v in points if s == budget), None)
     if last_step >= budget:
         status = "reached"
-    elif last_value >= DEGENERATE_THRESHOLD:
+    elif last_step >= grace and last_value >= DEGENERATE_THRESHOLD:
         status = "collapsed"
     else:
         status = "running"
@@ -153,6 +177,14 @@ def summarise_arm(run: Path, budget: int) -> dict:
 
 
 def position(best_multiplier: float, tried: list[float]) -> str:
+    """Where the winner sat among the multipliers that reached the budget.
+
+    ``tried`` holds the reached multipliers only (judgment of 2026-12-18), so a
+    multiplier that is configured but still running cannot make a cell read as
+    bracketed before it has answered.
+    """
+    if not tried:
+        return ""
     if len(tried) == 1:
         return ONLY
     if best_multiplier == min(tried):
@@ -167,13 +199,13 @@ def build(runs: Path):
     for size in SIZES:
         for batch in BATCHES:
             budget = steps_for(batch)
-            tried = multipliers_for(ARCH, size, batch)
+            configured = multipliers_for(ARCH, size, batch)
             counts = {"reached": 0, "collapsed": 0, "running": 0, "missing": 0}
-            scored = []
-            for multiplier in tried:
+            scored, reached, running = [], [], []
+            for multiplier in configured:
                 lr = scaled_rate(ARCH, size, batch, multiplier)
                 name = f"rna-{size}-b{batch}-lr{lr_slug(lr)}"
-                got = summarise_arm(runs / name, budget)
+                got = summarise_arm(runs / name, budget, grace_steps(batch))
                 counts[got["status"]] += 1
                 arm_rows.append({
                     "arch": ARCH, "size": size, "batch": batch,
@@ -192,21 +224,30 @@ def build(runs: Path):
                     "eval_points": got.get("eval_points", ""),
                     "metric": METRIC,
                 })
-                if "min_value" in got:
+                # The winner is taken from the arms that reached the budget, so
+                # that it is always one of ``multipliers_tried`` and the position
+                # below is computed over the same set (judgment of 2026-12-18).
+                if got["status"] == "reached":
+                    reached.append((multiplier, lr))
                     scored.append((got["min_value"], multiplier, lr, got, name))
+                elif got["status"] == "running":
+                    running.append(multiplier)
             best = min(scored) if scored else None
+            reached_multipliers = [m for m, _lr in reached]
             cell_rows.append({
                 "arch": ARCH, "size": size, "batch": batch, "budget_steps": budget,
-                "arms_total": len(tried),
-                "multipliers_tried": ",".join(f"{m:g}" for m in tried),
-                "rates_tried": ",".join(f"{scaled_rate(ARCH, size, batch, m):.6g}"
-                                        for m in tried),
+                "arms_total": len(configured),
+                # Reached arms only: a multiplier that is still running has not
+                # said anything about its cell yet (judgment of 2026-12-18).
+                "multipliers_tried": ",".join(f"{m:g}" for m in reached_multipliers),
+                "rates_tried": ",".join(f"{lr:.6g}" for _m, lr in reached),
+                "multipliers_running": ",".join(f"{m:g}" for m in running),
                 "best_multiplier": f"{best[1]:g}" if best else "",
                 "best_lr": f"{best[2]:.6g}" if best else "",
                 "best_value": f"{best[0]:.6f}" if best else "",
                 "best_step": best[3]["min_step"] if best else "",
                 "best_arm_status": best[3]["status"] if best else "",
-                "best_position": position(best[1], tried) if best else "",
+                "best_position": position(best[1], reached_multipliers) if best else "",
                 "arms_reached": counts["reached"],
                 "arms_collapsed": counts["collapsed"],
                 "arms_running": counts["running"],
@@ -222,16 +263,23 @@ def build(runs: Path):
 
 
 def report(cell_rows: list[dict]) -> None:
-    print(f"{'size':8s} {'batch':>6s} {'tried':>14s} {'best':>5s} "
+    print(f"{'size':8s} {'batch':>6s} {'reached':>14s} {'running':>11s} {'best':>5s} "
           f"{'value':>9s} {'step':>9s} {'position':>26s} {'collapsed':>9s} {'settled':>7s}")
     for r in cell_rows:
         print(f"{r['size']:8s} {r['batch']:6d} {r['multipliers_tried']:>14s} "
+              f"{r['multipliers_running']:>11s} "
               f"{r['best_multiplier']:>5s} {r['best_value']:>9s} {str(r['best_step']):>9s} "
               f"{r['best_position']:>26s} {r['arms_collapsed']:9d} {r['cell_complete']:>7s}")
     settled = [r for r in cell_rows if r["cell_complete"] == "yes"]
+    unanswered = [r for r in cell_rows if not r["multipliers_tried"]]
+    moving = [r for r in cell_rows if r["multipliers_running"]]
     print()
     print(f"cells: {len(cell_rows)}, settled {len(settled)}, "
           f"still moving {len(cell_rows) - len(settled)}")
+    print(f"  with an arm still running (no new arm until it reaches the budget): "
+          f"{len(moving)}")
+    print(f"  with no arm at the budget yet (winner and position left empty): "
+          f"{len(unanswered)}")
     for where, label in ((HIGHEST, "best at the largest rate the cell tried"),
                          (LOWEST, "best at the smallest rate the cell tried"),
                          (INTERIOR, "best inside the rates the cell tried")):
