@@ -16,11 +16,14 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+from scripts.rna_batch_sweep_arms import lr_slug, scaled_rate  # noqa: E402
 from scripts.rna_batch_sweep_cells import (  # noqa: E402
+    ARCH,
     HIGHEST,
     INTERIOR,
     LOWEST,
     ONLY,
+    build,
     position,
     summarise_arm,
 )
@@ -111,3 +114,72 @@ def test_value_at_budget_is_empty_before_the_arm_gets_there(tmp_path):
     run = write_run(tmp_path, "rna-large-b4096-lr4p3e4", [(25200, 2.70), (42000, 2.66)])
     got = summarise_arm(run, budget=75600)
     assert got["value_at_budget"] is None
+
+
+def arm_dir(size: str, batch: int, multiplier: float) -> str:
+    """The directory name the grid gives one arm, derived the way the table does."""
+    return f"rna-{size}-b{batch}-lr{lr_slug(scaled_rate(ARCH, size, batch, multiplier))}"
+
+
+def cell_row(rows: list[dict], size: str, batch: int) -> dict:
+    return next(r for r in rows if r["size"] == size and r["batch"] == batch)
+
+
+def test_position_is_empty_when_no_arm_reached_the_budget():
+    # Judgment of 2026-12-18: the position is a statement about arms that
+    # finished. With none, there is nothing to say and nothing is said.
+    assert position(1.0, []) == ""
+
+
+def test_a_running_arm_is_kept_out_of_the_winner_and_the_position(tmp_path):
+    # medium b4096 is swept at 0.7, 1 and 1.4. Give it two arms at the budget and
+    # one still going, and make the running one the lowest value in the cell: the
+    # cell must still report the best of the two that finished, and must call that
+    # best the largest multiplier *tried*, not an interior one.
+    size, batch = "medium", 4096
+    write_run(tmp_path, arm_dir(size, batch, 0.7), [(37800, 2.74), (75600, 2.70)])
+    write_run(tmp_path, arm_dir(size, batch, 1.0), [(37800, 2.69), (75600, 2.65)])
+    write_run(tmp_path, arm_dir(size, batch, 1.4), [(18900, 2.63), (37800, 2.60)])
+
+    row = cell_row(build(tmp_path)[0], size, batch)
+    assert row["multipliers_tried"] == "0.7,1"
+    assert row["multipliers_running"] == "1.4"
+    assert row["best_multiplier"] == "1"
+    assert row["best_value"] == "2.650000"
+    assert row["best_position"] == HIGHEST
+    assert (row["arms_reached"], row["arms_running"]) == (2, 1)
+    assert row["cell_complete"] == "no"
+
+
+def test_a_cell_with_nothing_at_the_budget_reports_no_winner(tmp_path):
+    # This is the xl row while its arms run. An empty winner is the honest
+    # answer; a provisional one reads as a result.
+    size, batch = "xl", 4096
+    for multiplier, value in ((0.7, 3.20), (1.0, 3.13), (1.4, 3.18)):
+        write_run(tmp_path, arm_dir(size, batch, multiplier), [(23520, 3.4), (47040, value)])
+
+    row = cell_row(build(tmp_path)[0], size, batch)
+    assert row["multipliers_tried"] == ""
+    assert row["rates_tried"] == ""
+    assert row["multipliers_running"] == "0.7,1,1.4"
+    assert row["best_multiplier"] == ""
+    assert row["best_position"] == ""
+    assert row["arms_running"] == 3
+
+
+def test_a_collapsed_arm_is_counted_but_not_called_tried(tmp_path):
+    # A collapsed arm reached no budget, so it is in neither list; the count
+    # column is what keeps it visible.
+    size, batch, budget = "small", 4096, 75600
+    write_run(tmp_path, arm_dir(size, batch, 0.7), [(37800, 2.75), (75600, 2.71)])
+    write_run(tmp_path, arm_dir(size, batch, 1.0), [(37800, 2.72), (75600, 2.70)])
+    write_run(tmp_path, arm_dir(size, batch, 1.4), [(18900, 2.80), (20160, 9.40)])
+
+    row = cell_row(build(tmp_path)[0], size, batch)
+    assert row["multipliers_tried"] == "0.7,1"
+    assert row["multipliers_running"] == ""
+    assert row["arms_collapsed"] == 1
+    assert row["best_position"] == HIGHEST
+    # Nothing can move any more, so the cell is settled even with a stopped arm.
+    assert row["cell_complete"] == "yes"
+    assert budget == int(row["budget_steps"])
