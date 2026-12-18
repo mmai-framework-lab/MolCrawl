@@ -1,7 +1,7 @@
 """What the rna batch-size grid of 2026-11-20 must not get wrong.
 
 1. The arms derived from the directive's rules match the tables the same directive
-   prints. A grid of 70 arms is built from a handful of numbers, and a rate or a
+   prints. The grid is built from a handful of numbers, and a rate or a
    step count copied into the wrong row is invisible once the runs start.
 2. The budget is spent in blocks, so every batch runs the same data and every arm
    carries 225 evaluation points at the same block positions.
@@ -31,6 +31,13 @@ import rna_batch_sweep_configs as C  # noqa: E402
 CONFIGS_DIR = os.path.join(os.path.dirname(__file__), "..", "..",
                            "molcrawl", "tasks", "pretrain", "configs", "rna")
 
+#: How many arms the grid holds, written as the sum of the decisions that put
+#: them there rather than as one number, so that the next judgment adds a term
+#: instead of editing a total nobody can trace.
+BERT_ARMS = 48 + 2 + 9   # 2026-11-20 directive; 2026-11-27 item 3; 2026-12-16 item 1
+GPT2_ARMS = 20           # 2026-11-20 directive
+TOTAL_ARMS = BERT_ARMS + GPT2_ARMS
+
 
 @pytest.fixture(params=sorted(A.MICRO_BATCH))
 def inventory(request):
@@ -43,13 +50,11 @@ def test_the_derived_arms_match_the_printed_tables(inventory):
     assert problems == [], f"micro-batch set {which}: " + "; ".join(problems)
 
 
-def test_there_are_seventy_arms(inventory):
+def test_the_grid_holds_every_arm_the_judgments_added(inventory):
     _, rows = inventory
-    assert len(rows) == 70
-    # 48 from the 2026-11-20 directive, plus the two of item 3 of the 2026-11-27
-    # judgment. Spelled as a sum so the two halves stay readable apart.
-    assert sum(1 for r in rows if r["arch"] == "bert") == 48 + 2
-    assert sum(1 for r in rows if r["arch"] == "gpt2") == 20
+    assert len(rows) == TOTAL_ARMS
+    assert sum(1 for r in rows if r["arch"] == "bert") == BERT_ARMS
+    assert sum(1 for r in rows if r["arch"] == "gpt2") == GPT2_ARMS
 
 
 def test_every_arm_spends_the_same_blocks(inventory):
@@ -257,7 +262,7 @@ def test_the_measured_set_builds_arms_with_the_measured_shape(tmp_path):
     A.MICRO_BATCH["measured"] = measured
     try:
         arms = A.arms("measured", A.GRACE_BLOCKS, True)
-        assert len(arms) == 70
+        assert len(arms) == TOTAL_ARMS
         for row in arms:
             assert int(row["micro_batch"]) == 16, row["config"]
             product = (int(row["micro_batch"]) * int(row["grad_accum"])
@@ -294,7 +299,7 @@ def test_two_tables_merge_with_the_later_one_winning(tmp_path):
     rows = list(csv.DictReader(
         (ln for ln in open(out, encoding="utf-8") if not ln.startswith("#")),
         delimiter="\t"))
-    assert len(rows) == 70
+    assert len(rows) == TOTAL_ARMS
     by_arch = {r["arch"]: int(r["micro_batch"]) for r in rows}
     assert by_arch["bert"] == 16     # only the first table measured BERT
     assert by_arch["gpt2"] == 64     # the second table replaced its rows
@@ -393,7 +398,7 @@ def test_the_two_named_cells_gain_a_rate_and_no_other_cell_changes():
 
 def test_the_added_rates_are_the_ones_the_judgment_prints():
     rows = A.arms("current", A.GRACE_BLOCKS, True)
-    assert len(rows) == 70
+    assert len(rows) == TOTAL_ARMS
 
     added = {(r["size"], r["batch"]): r for r in rows
              if r["arch"] == "bert" and r["lr_multiplier"] == "0.5"}

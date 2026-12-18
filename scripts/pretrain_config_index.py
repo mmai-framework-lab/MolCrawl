@@ -178,6 +178,16 @@ TEXT = {
             "One row is one file, not one run. Runs that share a config and differ only by what the job",
             "script passes on top of it (genome's species subsets and seeds, for example) are counted",
             "together in that row; the job names in the per-job TSV tell them apart.",
+            "",
+            "**How a config gets added.** A config of a sweep is not written by hand and not copied from",
+            "its neighbour. The script that owns the sweep derives it from the rule the directive fixes:",
+            "for the rna batch-size grid that is `scripts/rna_batch_sweep_configs.py`, whose",
+            "`--only-missing` writes only the files that are absent and leaves every file that already",
+            "exists exactly as it is, so an arm in flight cannot have its config rewritten underneath it.",
+            "One file is one arm, and the file name carries the batch and the learning rate it was derived",
+            "for. A config added that way shows up here the next time this index is rebuilt: its **Added**",
+            "date comes from git, and **Launched on** stays empty until a job loads it. Nine such files",
+            "entered the rna grid on 2026-12-16 and were submitted the same day.",
         ],
         "covered": "Accounting covered: jobs submitted {a} to {b} by the account that ran this project's production. "
         "Runs launched from other accounts or before that period are not here; a config with an empty "
@@ -218,6 +228,15 @@ TEXT = {
             "1 行は 1 ファイルであり、1 本の run ではない。同じ config を使い、ジョブスクリプトが上から渡す値",
             "(genome の生物種 subset や seed など)だけが違う run は、同じ行にまとめて数える。",
             "run ごとの内訳はジョブ単位の TSV のジョブ名で見分ける。",
+            "",
+            "**config の足し方。** 走査の config は手で書かず、隣のファイルを写しもしない。その走査を持つ",
+            "スクリプトが、指示書の決めた規則から導いて書き出す。rna のバッチサイズ Grid では",
+            "`scripts/rna_batch_sweep_configs.py` がそれにあたる。`--only-missing` を付けると、無いファイルだけを",
+            "書き、既にあるファイルには一切触れない。走行中の arm の config が足元で書き換わらないようにするため",
+            "である。1 ファイルが 1 arm で、ファイル名はその arm のバッチサイズと学習率を持つ。この手順で足した",
+            "config は、次にこの索引を作り直したときに現れる。**追加日** は git から取り、**投入日** は",
+            "ジョブがその config を読み込むまで空欄のままである。rna の Grid には 2026-12-16 にこの形で 9 ファイルが",
+            "入り、同じ日に投入された。",
         ],
         "covered": "対象の記録: 本プロジェクトの本番を走らせたアカウントが {a} から {b} までに投入したジョブ。"
         "他のアカウントから投入した run と、この期間より前の run は含まない。"

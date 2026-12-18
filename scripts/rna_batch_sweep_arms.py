@@ -72,6 +72,28 @@ GPT2_MULTIPLIERS = {batch: [1.0] for batch in BATCHES}
 EXTRA_MULTIPLIERS: dict[tuple[str, str, int], list[float]] = {
     ("bert", "small", 256): [0.5],
     ("bert", "small", 512): [0.5],
+    # Item 1 of the judgment of 2026-12-16, off the cell table of 2026-12-14.
+    #
+    # 1.1 Seven cells ran 0.7 and 1.0 only and their best was 1.0, so within one
+    # size the batches were not swept to the same depth: b2048 and b4096 of the
+    # same row carry 1.4 and these do not. A row cannot be read across its
+    # batches until they are. 1.4 is the grid's own step, so this evens the row
+    # rather than extending it.
+    ("bert", "small", 1024): [1.4],
+    ("bert", "medium", 256): [1.4],
+    ("bert", "medium", 512): [1.4],
+    ("bert", "medium", 1024): [1.4],
+    ("bert", "large", 256): [1.4],
+    ("bert", "large", 512): [1.4],
+    ("bert", "large", 1024): [1.4],
+    #
+    # 1.2 Two cells did run 1.4 and 1.4 won, so their best sits on the largest
+    # rate they tried and the optimum may be above it. One step further out. The
+    # judgment names the rates themselves (3.04e-4 and 4.30e-4), which are the
+    # 2,560 rate scaled by this batch at multiplier 2.0, so 2.0 is what it asked
+    # for and not 1.4 squared.
+    ("bert", "large", 2048): [2.0],
+    ("bert", "large", 4096): [2.0],
 }
 
 #: §2. Each framework's own current fraction, truncated.
@@ -156,16 +178,21 @@ EXPECTED_WARMUP = {
 EXPECTED_LR = {
     "bert": {
         # 4.74e-5 and 6.71e-5 are the two rates item 3 of the judgment of 2026-11-27
-        # prints; the rest are the 2026-11-20 directive's. Smallest first, as derived.
+        # prints. The nine rates item 1 of the judgment of 2026-12-16 prints are the
+        # largest of small b1024, medium b256/b512/b1024, large b256/b512/b1024 (its
+        # §1.1) and of large b2048/b4096 (its §1.2). The rest are the 2026-11-20
+        # directive's. Smallest first, as derived. These are the numbers each
+        # document printed, so comparing the rule against them still asks a question.
         "small": {256: [4.74e-5, 6.64e-5, 9.49e-5], 512: [6.71e-5, 9.39e-5, 1.34e-4],
-                  1024: [1.33e-4, 1.90e-4], 2048: [1.88e-4, 2.68e-4, 3.76e-4],
+                  1024: [1.33e-4, 1.90e-4, 2.66e-4], 2048: [1.88e-4, 2.68e-4, 3.76e-4],
                   4096: [2.66e-4, 3.79e-4, 5.31e-4]},
-        "medium": {256: [6.64e-5, 9.49e-5], 512: [9.39e-5, 1.34e-4],
-                   1024: [1.33e-4, 1.90e-4], 2048: [1.88e-4, 2.68e-4, 3.76e-4],
+        "medium": {256: [6.64e-5, 9.49e-5, 1.33e-4], 512: [9.39e-5, 1.34e-4, 1.88e-4],
+                   1024: [1.33e-4, 1.90e-4, 2.66e-4], 2048: [1.88e-4, 2.68e-4, 3.76e-4],
                    4096: [2.66e-4, 3.79e-4, 5.31e-4]},
-        "large": {256: [3.76e-5, 5.38e-5], 512: [5.32e-5, 7.60e-5],
-                  1024: [7.53e-5, 1.08e-4], 2048: [1.06e-4, 1.52e-4, 2.13e-4],
-                  4096: [1.51e-4, 2.15e-4, 3.01e-4]},
+        "large": {256: [3.76e-5, 5.38e-5, 7.53e-5], 512: [5.32e-5, 7.60e-5, 1.06e-4],
+                  1024: [7.53e-5, 1.08e-4, 1.51e-4],
+                  2048: [1.06e-4, 1.52e-4, 2.13e-4, 3.04e-4],
+                  4096: [1.51e-4, 2.15e-4, 3.01e-4, 4.30e-4]},
         "xl": {256: [5.53e-6, 7.91e-6], 512: [7.83e-6, 1.12e-5],
                1024: [1.11e-5, 1.58e-5], 2048: [1.57e-5, 2.24e-5, 3.13e-5],
                4096: [2.21e-5, 3.16e-5, 4.43e-5]},
@@ -184,7 +211,11 @@ EXPECTED_LR = {
 #: §1's count.
 #: 48 BERT arms from §1 of the 2026-11-20 directive, plus the two of item 3 of the
 #: judgment of 2026-11-27.
-EXPECTED_ARMS = {"bert": 48 + len(EXTRA_MULTIPLIERS), "gpt2": 20}
+#: 48 from the 2026-11-20 directive, plus every rate added to a cell since. Summed
+#: rather than counted: a cell may be given more than one extra rate, and len()
+#: would then undercount without failing.
+EXPECTED_ARMS = {"bert": 48 + sum(len(v) for v in EXTRA_MULTIPLIERS.values()),
+                 "gpt2": 20}
 #: §2's own statement about the point count.
 EXPECTED_EVAL_POINTS = 225
 

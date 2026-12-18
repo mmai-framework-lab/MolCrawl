@@ -25,19 +25,28 @@
 (genome の生物種 subset や seed など)だけが違う run は、同じ行にまとめて数える。
 run ごとの内訳はジョブ単位の TSV のジョブ名で見分ける。
 
-対象の記録: 本プロジェクトの本番を走らせたアカウントが 2026-07-23 から 2026-12-17 までに投入したジョブ。他のアカウントから投入した run と、この期間より前の run は含まない。**投入日** が空欄の config はこの記録にジョブが無いだけで、一度も走っていないことの証明ではない。
+**config の足し方。** 走査の config は手で書かず、隣のファイルを写しもしない。その走査を持つ
+スクリプトが、指示書の決めた規則から導いて書き出す。rna のバッチサイズ Grid では
+`scripts/rna_batch_sweep_configs.py` がそれにあたる。`--only-missing` を付けると、無いファイルだけを
+書き、既にあるファイルには一切触れない。走行中の arm の config が足元で書き換わらないようにするため
+である。1 ファイルが 1 arm で、ファイル名はその arm のバッチサイズと学習率を持つ。この手順で足した
+config は、次にこの索引を作り直したときに現れる。**追加日** は git から取り、**投入日** は
+ジョブがその config を読み込むまで空欄のままである。rna の Grid には 2026-12-16 にこの形で 9 ファイルが
+入り、同じ日に投入された。
 
-作成日: 2026-12-17。学習ジョブの判定元: ログ 1326 本、投入コマンドのみ 926 本。学習以外のジョブ 122 本。
+対象の記録: 本プロジェクトの本番を走らせたアカウントが 2026-07-23 から 2026-12-18 までに投入したジョブ。他のアカウントから投入した run と、この期間より前の run は含まない。**投入日** が空欄の config はこの記録にジョブが無いだけで、一度も走っていないことの証明ではない。
+
+作成日: 2026-12-18。学習ジョブの判定元: ログ 1372 本、投入コマンドのみ 886 本。学習以外のジョブ 122 本。
 
 ## 概要
 
 | モダリティ | config 数 | 学習の記録あり | 学習の記録なし | GPU-h |
 |---|---:|---:|---:|---:|
-| [compounds](#compounds) | 187 | 139 | 48 | 33,231 |
+| [compounds](#compounds) | 187 | 139 | 48 | 33,352 |
 | [genome_sequence](#genome_sequence) | 25 | 2 | 23 | 11,726 |
-| [molecule_nat_lang](#molecule_nat_lang) | 243 | 212 | 31 | 27,119 |
-| [protein_sequence](#protein_sequence) | 164 | 145 | 19 | 41,045 |
-| [rna](#rna) | 166 | 151 | 15 | 119,335 |
+| [molecule_nat_lang](#molecule_nat_lang) | 244 | 213 | 31 | 27,368 |
+| [protein_sequence](#protein_sequence) | 164 | 145 | 19 | 41,383 |
+| [rna](#rna) | 175 | 160 | 15 | 120,164 |
 
 ## compounds
 
@@ -174,16 +183,16 @@ run ごとの内訳はジョブ単位の TSV のジョブ名で見分ける。
 | [`bert_medium_b2048_lr7p01e4.py`](compounds/bert_medium_b2048_lr7p01e4.py) | compounds BERT medium — batch 2048, lr 7.01e-04 | 2026-11-27 | 2026-12-01 | 3 / 4 | 129.8 |  |
 | [`bert_medium_b256_lr1p77e4.py`](compounds/bert_medium_b256_lr1p77e4.py) | compounds BERT medium — batch 256, lr 1.77e-04 | 2026-11-27 | 2026-12-01 | 4 / 5 | 278.2 |  |
 | [`bert_medium_b512_lr2p5e4.py`](compounds/bert_medium_b512_lr2p5e4.py) | compounds BERT medium — batch 512, lr 2.50e-04 | 2026-11-27 | 2026-12-01 | 3 / 4 | 271.7 |  |
-| [`bert_xl_b1024_lr3p98e5.py`](compounds/bert_xl_b1024_lr3p98e5.py) | compounds BERT xl — batch 1024, lr 3.98e-05 | 2026-12-02 | 2026-12-02, 2026-12-14 | 4 / 6 | 925.0 |  |
-| [`bert_xl_b256_lr1p99e5.py`](compounds/bert_xl_b256_lr1p99e5.py) | compounds BERT xl — batch 256, lr 1.99e-05 | 2026-12-02 | 2026-12-02, 2026-12-14 | 4 / 6 | 969.7 |  |
-| [`bert_xl_b512_lr2p82e5.py`](compounds/bert_xl_b512_lr2p82e5.py) | compounds BERT xl — batch 512, lr 2.82e-05 | 2026-12-02 | 2026-12-02, 2026-12-14 | 4 / 6 | 946.2 |  |
+| [`bert_xl_b1024_lr3p98e5.py`](compounds/bert_xl_b1024_lr3p98e5.py) | compounds BERT xl — batch 1024, lr 3.98e-05 | 2026-12-02 | 2026-12-02, 2026-12-14 | 5 / 6 | 925.0 |  |
+| [`bert_xl_b256_lr1p99e5.py`](compounds/bert_xl_b256_lr1p99e5.py) | compounds BERT xl — batch 256, lr 1.99e-05 | 2026-12-02 | 2026-12-02, 2026-12-14 | 6 / 7 | 969.8 |  |
+| [`bert_xl_b512_lr2p82e5.py`](compounds/bert_xl_b512_lr2p82e5.py) | compounds BERT xl — batch 512, lr 2.82e-05 | 2026-12-02 | 2026-12-02, 2026-12-14 | 5 / 6 | 946.2 |  |
 | [`bert_medium_b256_lr2p48e4.py`](compounds/bert_medium_b256_lr2p48e4.py) | compounds BERT medium — batch 256, lr 2.48e-04 | 2026-11-27 | 2026-12-07 | 4 / 4 | 136.3 |  |
 | [`bert_medium_b1024_lr4p96e4.py`](compounds/bert_medium_b1024_lr4p96e4.py) | compounds BERT medium — batch 1024, lr 4.96e-04 | 2026-11-27 | 2026-12-07 | 3 / 3 | 216.4 |  |
 | [`bert_medium_b512_lr3p51e4.py`](compounds/bert_medium_b512_lr3p51e4.py) | compounds BERT medium — batch 512, lr 3.51e-04 | 2026-11-27 | 2026-12-07 | 3 / 3 | 107.9 |  |
-| [`bert_xl_b1024_lr5p69e5.py`](compounds/bert_xl_b1024_lr5p69e5.py) | compounds BERT xl — batch 1024, lr 5.69e-05 | 2026-12-02 | 2026-12-15 | 1 / 2 | 96.0 |  |
-| [`bert_xl_b256_lr2p85e5.py`](compounds/bert_xl_b256_lr2p85e5.py) | compounds BERT xl — batch 256, lr 2.85e-05 | 2026-12-02 | 2026-12-15 | 1 / 2 | 96.0 |  |
-| [`bert_xl_b512_lr4p02e5.py`](compounds/bert_xl_b512_lr4p02e5.py) | compounds BERT xl — batch 512, lr 4.02e-05 | 2026-12-02 | 2026-12-15 | 1 / 2 | 96.0 |  |
-| [`bert_small_b512_lr1p57e4.py`](compounds/bert_small_b512_lr1p57e4.py) | compounds BERT small — batch 512, lr 1.57e-04 | 2026-11-27 | 2026-12-16 | 0 / 1 | 0.0 |  |
+| [`bert_xl_b1024_lr5p69e5.py`](compounds/bert_xl_b1024_lr5p69e5.py) | compounds BERT xl — batch 1024, lr 5.69e-05 | 2026-12-02 | 2026-12-15 | 2 / 2 | 126.4 |  |
+| [`bert_xl_b256_lr2p85e5.py`](compounds/bert_xl_b256_lr2p85e5.py) | compounds BERT xl — batch 256, lr 2.85e-05 | 2026-12-02 | 2026-12-15 | 2 / 2 | 126.4 |  |
+| [`bert_xl_b512_lr4p02e5.py`](compounds/bert_xl_b512_lr4p02e5.py) | compounds BERT xl — batch 512, lr 4.02e-05 | 2026-12-02 | 2026-12-15 | 2 / 2 | 126.4 |  |
+| [`bert_small_b512_lr1p57e4.py`](compounds/bert_small_b512_lr1p57e4.py) | compounds BERT small — batch 512, lr 1.57e-04 | 2026-11-27 | 2026-12-16 | 1 / 1 | 30.4 |  |
 | [`bert_chembl_large.py`](compounds/bert_chembl_large.py) | BERT (large) fine-tuning config for ChEMBL | 2026-04-30 |  |  |  |  |
 | [`bert_chembl_medium.py`](compounds/bert_chembl_medium.py) | BERT (medium) fine-tuning config for ChEMBL | 2026-04-30 |  |  |  |  |
 | [`bert_chembl_small.py`](compounds/bert_chembl_small.py) | BERT (small) fine-tuning config for ChEMBL | 2026-04-30 |  |  |  |  |
@@ -483,6 +492,7 @@ run ごとの内訳はジョブ単位の TSV のジョブ名で見分ける。
 | [`bert_small_b256_lr1p58e4.py`](molecule_nat_lang/bert_small_b256_lr1p58e4.py) | mol_nl BERT small -- batch 256, learning rate 1.58e-04. | 2026-11-30 | 2026-12-01 | 3 / 3 | 35.3 |  |
 | [`bert_small_b512_lr2p24e4.py`](molecule_nat_lang/bert_small_b512_lr2p24e4.py) | mol_nl BERT small -- batch 512, learning rate 2.24e-04. | 2026-11-30 | 2026-12-01 | 3 / 3 | 34.8 |  |
 | [`bert_xl_b512_lr7p91e5.py`](molecule_nat_lang/bert_xl_b512_lr7p91e5.py) | mol_nl BERT xl -- batch 512, learning rate 7.91e-05. | 2026-12-04 | 2026-12-04 | 3 / 3 | 252.7 |  |
+| [`bert_xl_b4096_lr2e5.py`](molecule_nat_lang/bert_xl_b4096_lr2e5.py) | mol_nl BERT xl -- batch 4096, learning rate 2.00e-05. | 2026-12-08 | 2026-12-08 | 1 / 2 | 248.8 |  |
 | [`bert_large_24k.py`](molecule_nat_lang/bert_large_24k.py) | mol_nl BERT large at 24,000 steps -- the schedule the 2026-09-25 order asks for. | 2026-09-25 |  |  |  |  |
 | [`bert_medium_24k.py`](molecule_nat_lang/bert_medium_24k.py) | mol_nl BERT medium at 24,000 steps -- the schedule the 2026-09-25 order asks for. | 2026-09-25 |  |  |  |  |
 | [`bert_mol_instructions_large.py`](molecule_nat_lang/bert_mol_instructions_large.py) | BERT (large) fine-tuning config for Mol-Instructions | 2026-04-30 |  |  |  |  |
@@ -640,32 +650,32 @@ run ごとの内訳はジョブ単位の TSV のジョブ名で見分ける。
 | [`gpt2_xl_b512_lr2p68e4.py`](protein_sequence/gpt2_xl_b512_lr2p68e4.py) | protein GPT-2 xl -- batch 512, lr 2.68e-04  (grid) | 2026-11-23 | 2026-11-23 | 2 / 2 | 104.3 |  |
 | [`bert_small_b256_lr1p33e4.py`](protein_sequence/bert_small_b256_lr1p33e4.py) | protein BERT small -- batch 256, lr 1.33e-04  (grid) | 2026-12-08 | 2026-12-08 | 3 / 3 | 89.6 |  |
 | [`bert_small_b512_lr1p88e4.py`](protein_sequence/bert_small_b512_lr1p88e4.py) | protein BERT small -- batch 512, lr 1.88e-04  (grid) | 2026-12-08 | 2026-12-08 | 2 / 2 | 87.8 |  |
-| [`bert_large_b1024_lr3p1e5.py`](protein_sequence/bert_large_b1024_lr3p1e5.py) | protein BERT large -- batch 1024, lr 3.10e-05  (grid) | 2026-12-08 | 2026-12-08 | 1 / 3 | 361.7 |  |
-| [`bert_large_b2048_lr4p38e5.py`](protein_sequence/bert_large_b2048_lr4p38e5.py) | protein BERT large -- batch 2048, lr 4.38e-05  (grid) | 2026-12-08 | 2026-12-08 | 1 / 3 | 359.1 |  |
-| [`bert_large_b256_lr1p55e5.py`](protein_sequence/bert_large_b256_lr1p55e5.py) | protein BERT large -- batch 256, lr 1.55e-05  (grid) | 2026-12-08 | 2026-12-08 | 1 / 3 | 368.0 |  |
-| [`bert_large_b4096_lr6p2e5.py`](protein_sequence/bert_large_b4096_lr6p2e5.py) | protein BERT large -- batch 4096, lr 6.20e-05  (grid) | 2026-12-08 | 2026-12-08 | 1 / 3 | 358.9 |  |
-| [`bert_large_b512_lr2p19e5.py`](protein_sequence/bert_large_b512_lr2p19e5.py) | protein BERT large -- batch 512, lr 2.19e-05  (grid) | 2026-12-08 | 2026-12-08 | 1 / 3 | 366.0 |  |
+| [`bert_large_b1024_lr3p1e5.py`](protein_sequence/bert_large_b1024_lr3p1e5.py) | protein BERT large -- batch 1024, lr 3.10e-05  (grid) | 2026-12-08 | 2026-12-08 | 2 / 3 | 361.8 |  |
+| [`bert_large_b2048_lr4p38e5.py`](protein_sequence/bert_large_b2048_lr4p38e5.py) | protein BERT large -- batch 2048, lr 4.38e-05  (grid) | 2026-12-08 | 2026-12-08 | 2 / 3 | 359.2 |  |
+| [`bert_large_b256_lr1p55e5.py`](protein_sequence/bert_large_b256_lr1p55e5.py) | protein BERT large -- batch 256, lr 1.55e-05  (grid) | 2026-12-08 | 2026-12-08 | 3 / 4 | 368.2 |  |
+| [`bert_large_b4096_lr6p2e5.py`](protein_sequence/bert_large_b4096_lr6p2e5.py) | protein BERT large -- batch 4096, lr 6.20e-05  (grid) | 2026-12-08 | 2026-12-08 | 2 / 3 | 359.0 |  |
+| [`bert_large_b512_lr2p19e5.py`](protein_sequence/bert_large_b512_lr2p19e5.py) | protein BERT large -- batch 512, lr 2.19e-05  (grid) | 2026-12-08 | 2026-12-08 | 2 / 3 | 366.1 |  |
 | [`bert_medium_b1024_lr8p85e5.py`](protein_sequence/bert_medium_b1024_lr8p85e5.py) | protein BERT medium -- batch 1024, lr 8.85e-05  (grid) | 2026-12-08 | 2026-12-08 | 1 / 2 | 210.8 |  |
 | [`bert_medium_b2048_lr1p25e4.py`](protein_sequence/bert_medium_b2048_lr1p25e4.py) | protein BERT medium -- batch 2048, lr 1.25e-04  (grid) | 2026-12-08 | 2026-12-08 | 1 / 2 | 210.5 |  |
-| [`bert_medium_b256_lr4p43e5.py`](protein_sequence/bert_medium_b256_lr4p43e5.py) | protein BERT medium -- batch 256, lr 4.43e-05  (grid) | 2026-12-08 | 2026-12-08 | 1 / 3 | 215.8 |  |
+| [`bert_medium_b256_lr4p43e5.py`](protein_sequence/bert_medium_b256_lr4p43e5.py) | protein BERT medium -- batch 256, lr 4.43e-05  (grid) | 2026-12-08 | 2026-12-08 | 2 / 3 | 216.0 |  |
 | [`bert_medium_b4096_lr1p77e4.py`](protein_sequence/bert_medium_b4096_lr1p77e4.py) | protein BERT medium -- batch 4096, lr 1.77e-04  (grid) | 2026-12-08 | 2026-12-08 | 1 / 2 | 208.6 |  |
 | [`bert_medium_b512_lr6p26e5.py`](protein_sequence/bert_medium_b512_lr6p26e5.py) | protein BERT medium -- batch 512, lr 6.26e-05  (grid) | 2026-12-08 | 2026-12-08 | 1 / 2 | 213.6 |  |
 | [`bert_small_b1024_lr2p66e4.py`](protein_sequence/bert_small_b1024_lr2p66e4.py) | protein BERT small -- batch 1024, lr 2.66e-04  (grid) | 2026-12-08 | 2026-12-08 | 2 / 2 | 86.0 |  |
 | [`bert_small_b2048_lr3p76e4.py`](protein_sequence/bert_small_b2048_lr3p76e4.py) | protein BERT small -- batch 2048, lr 3.76e-04  (grid) | 2026-12-08 | 2026-12-08 | 2 / 2 | 86.0 |  |
 | [`bert_small_b4096_lr5p31e4.py`](protein_sequence/bert_small_b4096_lr5p31e4.py) | protein BERT small -- batch 4096, lr 5.31e-04  (grid) | 2026-12-08 | 2026-12-08 | 2 / 2 | 85.4 |  |
 | [`bert_xl_b256_lr1p68e5.py`](protein_sequence/bert_xl_b256_lr1p68e5.py) | protein BERT xl -- batch 256, lr 1.68e-05  (xl-diagnostic) | 2026-12-08 | 2026-12-08 | 1 / 2 | 384.0 |  |
-| [`bert_small_b256_lr1p9e4.py`](protein_sequence/bert_small_b256_lr1p9e4.py) | protein BERT small -- batch 256, lr 1.90e-04  (grid) | 2026-12-10 | 2026-12-10 | 1 / 3 | 109.3 |  |
-| [`bert_small_b512_lr2p68e4.py`](protein_sequence/bert_small_b512_lr2p68e4.py) | protein BERT small -- batch 512, lr 2.68e-04  (grid) | 2026-12-10 | 2026-12-10 | 0 / 1 | 0.0 |  |
-| [`bert_medium_b1024_lr1p26e4.py`](protein_sequence/bert_medium_b1024_lr1p26e4.py) | protein BERT medium -- batch 1024, lr 1.26e-04  (grid) | 2026-12-11 | 2026-12-11 | 0 / 1 | 0.0 |  |
-| [`bert_medium_b2048_lr1p79e4.py`](protein_sequence/bert_medium_b2048_lr1p79e4.py) | protein BERT medium -- batch 2048, lr 1.79e-04  (grid) | 2026-12-11 | 2026-12-11 | 0 / 1 | 0.0 |  |
-| [`bert_medium_b256_lr6p32e5.py`](protein_sequence/bert_medium_b256_lr6p32e5.py) | protein BERT medium -- batch 256, lr 6.32e-05  (grid) | 2026-12-11 | 2026-12-11 | 0 / 1 | 0.0 |  |
-| [`bert_medium_b512_lr8p94e5.py`](protein_sequence/bert_medium_b512_lr8p94e5.py) | protein BERT medium -- batch 512, lr 8.94e-05  (grid) | 2026-12-11 | 2026-12-11 | 0 / 1 | 0.0 |  |
-| [`bert_large_b1024_lr4p43e5.py`](protein_sequence/bert_large_b1024_lr4p43e5.py) | protein BERT large -- batch 1024, lr 4.43e-05  (grid) | 2026-12-16 | 2026-12-16 | 0 / 1 | 0.0 |  |
-| [`bert_large_b2048_lr6p26e5.py`](protein_sequence/bert_large_b2048_lr6p26e5.py) | protein BERT large -- batch 2048, lr 6.26e-05  (grid) | 2026-12-16 | 2026-12-16 | 0 / 1 | 0.0 |  |
-| [`bert_large_b256_lr2p21e5.py`](protein_sequence/bert_large_b256_lr2p21e5.py) | protein BERT large -- batch 256, lr 2.21e-05  (grid) | 2026-12-16 | 2026-12-16 | 0 / 1 | 0.0 |  |
-| [`bert_large_b4096_lr8p85e5.py`](protein_sequence/bert_large_b4096_lr8p85e5.py) | protein BERT large -- batch 4096, lr 8.85e-05  (grid) | 2026-12-16 | 2026-12-16 | 0 / 1 | 0.0 |  |
-| [`bert_large_b512_lr3p13e5.py`](protein_sequence/bert_large_b512_lr3p13e5.py) | protein BERT large -- batch 512, lr 3.13e-05  (grid) | 2026-12-16 | 2026-12-16 | 0 / 1 | 0.0 |  |
-| [`bert_small_b256_lr2p66e4.py`](protein_sequence/bert_small_b256_lr2p66e4.py) | protein BERT small -- batch 256, lr 2.66e-04  (grid) | 2026-12-16 | 2026-12-16 | 0 / 1 | 0.0 |  |
+| [`bert_small_b256_lr1p9e4.py`](protein_sequence/bert_small_b256_lr1p9e4.py) | protein BERT small -- batch 256, lr 1.90e-04  (grid) | 2026-12-10 | 2026-12-10 | 2 / 3 | 109.4 |  |
+| [`bert_small_b512_lr2p68e4.py`](protein_sequence/bert_small_b512_lr2p68e4.py) | protein BERT small -- batch 512, lr 2.68e-04  (grid) | 2026-12-10 | 2026-12-10 | 1 / 1 | 31.1 |  |
+| [`bert_medium_b1024_lr1p26e4.py`](protein_sequence/bert_medium_b1024_lr1p26e4.py) | protein BERT medium -- batch 1024, lr 1.26e-04  (grid) |  | 2026-12-11 | 1 / 1 | 31.1 |  |
+| [`bert_medium_b2048_lr1p79e4.py`](protein_sequence/bert_medium_b2048_lr1p79e4.py) | protein BERT medium -- batch 2048, lr 1.79e-04  (grid) |  | 2026-12-11 | 1 / 1 | 31.1 |  |
+| [`bert_medium_b256_lr6p32e5.py`](protein_sequence/bert_medium_b256_lr6p32e5.py) | protein BERT medium -- batch 256, lr 6.32e-05  (grid) |  | 2026-12-11 | 1 / 1 | 31.1 |  |
+| [`bert_medium_b512_lr8p94e5.py`](protein_sequence/bert_medium_b512_lr8p94e5.py) | protein BERT medium -- batch 512, lr 8.94e-05  (grid) |  | 2026-12-11 | 1 / 1 | 31.1 |  |
+| [`bert_large_b1024_lr4p43e5.py`](protein_sequence/bert_large_b1024_lr4p43e5.py) | protein BERT large -- batch 1024, lr 4.43e-05  (grid) |  | 2026-12-16 | 1 / 1 | 30.4 |  |
+| [`bert_large_b2048_lr6p26e5.py`](protein_sequence/bert_large_b2048_lr6p26e5.py) | protein BERT large -- batch 2048, lr 6.26e-05  (grid) |  | 2026-12-16 | 1 / 1 | 30.4 |  |
+| [`bert_large_b256_lr2p21e5.py`](protein_sequence/bert_large_b256_lr2p21e5.py) | protein BERT large -- batch 256, lr 2.21e-05  (grid) |  | 2026-12-16 | 1 / 1 | 30.4 |  |
+| [`bert_large_b4096_lr8p85e5.py`](protein_sequence/bert_large_b4096_lr8p85e5.py) | protein BERT large -- batch 4096, lr 8.85e-05  (grid) |  | 2026-12-16 | 1 / 1 | 30.4 |  |
+| [`bert_large_b512_lr3p13e5.py`](protein_sequence/bert_large_b512_lr3p13e5.py) | protein BERT large -- batch 512, lr 3.13e-05  (grid) |  | 2026-12-16 | 1 / 1 | 30.4 |  |
+| [`bert_small_b256_lr2p66e4.py`](protein_sequence/bert_small_b256_lr2p66e4.py) | protein BERT small -- batch 256, lr 2.66e-04  (grid) |  | 2026-12-16 | 1 / 1 | 30.4 |  |
 | [`bert_proteingym_large.py`](protein_sequence/bert_proteingym_large.py) | BERT (large) fine-tuning config for ProteinGym DMS sequences | 2026-04-30 |  |  |  |  |
 | [`bert_proteingym_medium.py`](protein_sequence/bert_proteingym_medium.py) | BERT (medium) fine-tuning config for ProteinGym DMS sequences | 2026-04-30 |  |  |  |  |
 | [`bert_proteingym_small.py`](protein_sequence/bert_proteingym_small.py) | BERT (small) fine-tuning config for ProteinGym DMS sequences | 2026-04-30 |  |  |  |  |
@@ -768,10 +778,10 @@ run ごとの内訳はジョブ単位の TSV のジョブ名で見分ける。
 | [`bert_small_lr3e4_ext242k.py`](rna/bert_small_lr3e4_ext242k.py) | rna BERT small -- the 3e-4 arm continued from 120,960 steps to 241,920. | 2026-11-18 | 2026-11-18 | 5 / 5 | 559.4 |  |
 | [`bert_medium_lr3e4_ext242k.py`](rna/bert_medium_lr3e4_ext242k.py) | rna BERT medium -- the 3e-4 arm continued from 120,960 steps to 241,920. | 2026-11-18 | 2026-11-18 | 6 / 6 | 1,047.0 |  |
 | [`bert_large_lr1p7e4_ext242k.py`](rna/bert_large_lr1p7e4_ext242k.py) | rna BERT large -- the 1.7e-4 arm continued from 120,960 steps to 241,920. | 2026-11-18 | 2026-11-18 | 10 / 10 | 1,646.5 |  |
-| [`bert_xl_lr2p5e5_ext242k.py`](rna/bert_xl_lr2p5e5_ext242k.py) | rna BERT xl -- the 2.5e-5 arm continued from 120,960 steps to 241,920. | 2026-11-18 | 2026-11-18 | 8 / 9 | 1,922.8 |  |
-| [`gpt2_small_lr1p2e3_9ep_ext242k.py`](rna/gpt2_small_lr1p2e3_9ep_ext242k.py) | rna GPT-2 small at 1.2e-3, continued from the nine-epoch run to 241,920 iters. | 2026-11-18 | 2026-11-18 | 5 / 5 | 821.5 |  |
+| [`bert_xl_lr2p5e5_ext242k.py`](rna/bert_xl_lr2p5e5_ext242k.py) | rna BERT xl -- the 2.5e-5 arm continued from 120,960 steps to 241,920. | 2026-11-18 | 2026-11-18 | 9 / 9 | 1,953.8 |  |
+| [`gpt2_small_lr1p2e3_9ep_ext242k.py`](rna/gpt2_small_lr1p2e3_9ep_ext242k.py) | rna GPT-2 small at 1.2e-3, continued from the nine-epoch run to 241,920 iters. | 2026-11-18 | 2026-11-18 | 7 / 7 | 822.0 |  |
 | [`gpt2_large_lr6e4_9ep_ext242k.py`](rna/gpt2_large_lr6e4_9ep_ext242k.py) | rna GPT-2 large at 6e-4, continued from the nine-epoch run to 241,920 iters. | 2026-11-18 | 2026-11-18 | 8 / 8 | 1,166.4 |  |
-| [`gpt2_medium_lr1p2e3_9ep_ext242k.py`](rna/gpt2_medium_lr1p2e3_9ep_ext242k.py) | rna GPT-2 medium at 1.2e-3, continued from the nine-epoch run to 241,920 iters. | 2026-11-18 | 2026-11-18 | 5 / 5 | 1,011.8 |  |
+| [`gpt2_medium_lr1p2e3_9ep_ext242k.py`](rna/gpt2_medium_lr1p2e3_9ep_ext242k.py) | rna GPT-2 medium at 1.2e-3, continued from the nine-epoch run to 241,920 iters. | 2026-11-18 | 2026-11-18 | 7 / 7 | 1,012.2 |  |
 | [`gpt2_xl_lr6e4_9ep_ext242k.py`](rna/gpt2_xl_lr6e4_9ep_ext242k.py) | rna GPT-2 xl at 6e-4, continued from the nine-epoch run to 241,920 iters. | 2026-11-18 | 2026-11-18 | 8 / 8 | 1,629.9 |  |
 | [`bert_small_b256_lr6p64e5.py`](rna/bert_small_b256_lr6p64e5.py) | rna BERT small -- batch 256, lr 6.64e-05 | 2026-11-23 | 2026-11-23 | 2 / 2 | 349.0 | 1 |
 | [`bert_small_b256_lr9p49e5.py`](rna/bert_small_b256_lr9p49e5.py) | rna BERT small -- batch 256, lr 9.49e-05 | 2026-11-23 | 2026-11-23 | 2 / 2 | 170.6 |  |
@@ -793,9 +803,9 @@ run ごとの内訳はジョブ単位の TSV のジョブ名で見分ける。
 | [`bert_small_b4096_lr3p79e4.py`](rna/bert_small_b4096_lr3p79e4.py) | rna BERT small -- batch 4096, lr 0.000379 | 2026-11-23 | 2026-11-23 | 2 / 2 | 333.0 |  |
 | [`bert_small_b4096_lr5p31e4.py`](rna/bert_small_b4096_lr5p31e4.py) | rna BERT small -- batch 4096, lr 0.000531 | 2026-11-23 | 2026-11-23 | 2 / 2 | 333.0 |  |
 | [`bert_large_b256_lr3p76e5.py`](rna/bert_large_b256_lr3p76e5.py) | rna BERT large -- batch 256, lr 3.76e-05 | 2026-11-23 | 2026-11-23 | 5 / 5 | 1,346.0 |  |
-| [`bert_large_b256_lr5p38e5.py`](rna/bert_large_b256_lr5p38e5.py) | rna BERT large -- batch 256, lr 5.38e-05 | 2026-11-23 | 2026-11-23 | 4 / 5 | 1,334.6 |  |
-| [`bert_large_b512_lr5p32e5.py`](rna/bert_large_b512_lr5p32e5.py) | rna BERT large -- batch 512, lr 5.32e-05 | 2026-11-23 | 2026-11-23 | 4 / 5 | 1,320.9 |  |
-| [`bert_large_b512_lr7p6e5.py`](rna/bert_large_b512_lr7p6e5.py) | rna BERT large -- batch 512, lr 7.6e-05 | 2026-11-23 | 2026-11-23 | 4 / 5 | 1,320.9 |  |
+| [`bert_large_b256_lr5p38e5.py`](rna/bert_large_b256_lr5p38e5.py) | rna BERT large -- batch 256, lr 5.38e-05 | 2026-11-23 | 2026-11-23 | 5 / 5 | 1,334.8 |  |
+| [`bert_large_b512_lr5p32e5.py`](rna/bert_large_b512_lr5p32e5.py) | rna BERT large -- batch 512, lr 5.32e-05 | 2026-11-23 | 2026-11-23 | 5 / 5 | 1,321.1 |  |
+| [`bert_large_b512_lr7p6e5.py`](rna/bert_large_b512_lr7p6e5.py) | rna BERT large -- batch 512, lr 7.6e-05 | 2026-11-23 | 2026-11-23 | 5 / 5 | 1,321.1 |  |
 | [`bert_medium_b2048_lr2p68e4.py`](rna/bert_medium_b2048_lr2p68e4.py) | rna BERT medium -- batch 2048, lr 0.000268 | 2026-11-23 | 2026-11-23 | 4 / 4 | 754.3 |  |
 | [`bert_medium_b2048_lr3p76e4.py`](rna/bert_medium_b2048_lr3p76e4.py) | rna BERT medium -- batch 2048, lr 0.000376 | 2026-11-23 | 2026-11-23 | 4 / 4 | 422.1 |  |
 | [`bert_medium_b4096_lr2p66e4.py`](rna/bert_medium_b4096_lr2p66e4.py) | rna BERT medium -- batch 4096, lr 0.000266 | 2026-11-23 | 2026-11-23 | 4 / 4 | 750.7 |  |
@@ -809,18 +819,18 @@ run ごとの内訳はジョブ単位の TSV のジョブ名で見分ける。
 | [`bert_large_b4096_lr1p51e4.py`](rna/bert_large_b4096_lr1p51e4.py) | rna BERT large -- batch 4096, lr 0.000151 | 2026-11-23 | 2026-11-23 | 5 / 5 | 1,270.1 |  |
 | [`bert_large_b4096_lr2p15e4.py`](rna/bert_large_b4096_lr2p15e4.py) | rna BERT large -- batch 4096, lr 0.000215 | 2026-11-23 | 2026-11-23 | 5 / 5 | 1,276.1 |  |
 | [`bert_large_b4096_lr3p01e4.py`](rna/bert_large_b4096_lr3p01e4.py) | rna BERT large -- batch 4096, lr 0.000301 | 2026-11-23 | 2026-11-23 | 5 / 5 | 1,270.4 |  |
-| [`bert_xl_b256_lr5p53e6.py`](rna/bert_xl_b256_lr5p53e6.py) | rna BERT xl -- batch 256, lr 5.53e-06 | 2026-11-23 | 2026-11-23 | 4 / 5 | 1,536.1 |  |
-| [`bert_xl_b1024_lr1p11e5.py`](rna/bert_xl_b1024_lr1p11e5.py) | rna BERT xl -- batch 1024, lr 1.11e-05 | 2026-11-23 | 2026-11-23 | 4 / 5 | 1,536.1 |  |
-| [`bert_xl_b1024_lr1p58e5.py`](rna/bert_xl_b1024_lr1p58e5.py) | rna BERT xl -- batch 1024, lr 1.58e-05 | 2026-11-23 | 2026-11-23 | 4 / 5 | 1,536.1 |  |
-| [`bert_xl_b256_lr7p91e6.py`](rna/bert_xl_b256_lr7p91e6.py) | rna BERT xl -- batch 256, lr 7.91e-06 | 2026-11-23 | 2026-11-23 | 4 / 5 | 1,536.1 |  |
-| [`bert_xl_b512_lr1p12e5.py`](rna/bert_xl_b512_lr1p12e5.py) | rna BERT xl -- batch 512, lr 1.12e-05 | 2026-11-23 | 2026-11-23 | 4 / 5 | 1,536.1 |  |
-| [`bert_xl_b512_lr7p83e6.py`](rna/bert_xl_b512_lr7p83e6.py) | rna BERT xl -- batch 512, lr 7.83e-06 | 2026-11-23 | 2026-11-23 | 4 / 5 | 1,536.1 |  |
-| [`bert_xl_b2048_lr1p57e5.py`](rna/bert_xl_b2048_lr1p57e5.py) | rna BERT xl -- batch 2048, lr 1.57e-05 | 2026-11-23 | 2026-11-23 | 4 / 5 | 1,536.1 |  |
-| [`bert_xl_b2048_lr2p24e5.py`](rna/bert_xl_b2048_lr2p24e5.py) | rna BERT xl -- batch 2048, lr 2.24e-05 | 2026-11-23 | 2026-11-23 | 4 / 5 | 1,536.1 |  |
-| [`bert_xl_b2048_lr3p13e5.py`](rna/bert_xl_b2048_lr3p13e5.py) | rna BERT xl -- batch 2048, lr 3.13e-05 | 2026-11-23 | 2026-11-23 | 4 / 5 | 1,536.1 |  |
-| [`bert_xl_b4096_lr2p21e5.py`](rna/bert_xl_b4096_lr2p21e5.py) | rna BERT xl -- batch 4096, lr 2.21e-05 | 2026-11-23 | 2026-11-23 | 4 / 5 | 1,536.1 |  |
-| [`bert_xl_b4096_lr3p16e5.py`](rna/bert_xl_b4096_lr3p16e5.py) | rna BERT xl -- batch 4096, lr 3.16e-05 | 2026-11-23 | 2026-11-23 | 4 / 5 | 1,536.1 |  |
-| [`bert_xl_b4096_lr4p43e5.py`](rna/bert_xl_b4096_lr4p43e5.py) | rna BERT xl -- batch 4096, lr 4.43e-05 | 2026-11-23 | 2026-11-23 | 4 / 5 | 1,536.1 |  |
+| [`bert_xl_b256_lr5p53e6.py`](rna/bert_xl_b256_lr5p53e6.py) | rna BERT xl -- batch 256, lr 5.53e-06 | 2026-11-23 | 2026-11-23 | 5 / 5 | 1,566.9 |  |
+| [`bert_xl_b1024_lr1p11e5.py`](rna/bert_xl_b1024_lr1p11e5.py) | rna BERT xl -- batch 1024, lr 1.11e-05 | 2026-11-23 | 2026-11-23 | 5 / 5 | 1,566.9 |  |
+| [`bert_xl_b1024_lr1p58e5.py`](rna/bert_xl_b1024_lr1p58e5.py) | rna BERT xl -- batch 1024, lr 1.58e-05 | 2026-11-23 | 2026-11-23 | 5 / 5 | 1,566.9 |  |
+| [`bert_xl_b256_lr7p91e6.py`](rna/bert_xl_b256_lr7p91e6.py) | rna BERT xl -- batch 256, lr 7.91e-06 | 2026-11-23 | 2026-11-23 | 5 / 5 | 1,566.9 |  |
+| [`bert_xl_b512_lr1p12e5.py`](rna/bert_xl_b512_lr1p12e5.py) | rna BERT xl -- batch 512, lr 1.12e-05 | 2026-11-23 | 2026-11-23 | 5 / 5 | 1,566.9 |  |
+| [`bert_xl_b512_lr7p83e6.py`](rna/bert_xl_b512_lr7p83e6.py) | rna BERT xl -- batch 512, lr 7.83e-06 | 2026-11-23 | 2026-11-23 | 5 / 5 | 1,566.9 |  |
+| [`bert_xl_b2048_lr1p57e5.py`](rna/bert_xl_b2048_lr1p57e5.py) | rna BERT xl -- batch 2048, lr 1.57e-05 | 2026-11-23 | 2026-11-23 | 5 / 5 | 1,566.9 |  |
+| [`bert_xl_b2048_lr2p24e5.py`](rna/bert_xl_b2048_lr2p24e5.py) | rna BERT xl -- batch 2048, lr 2.24e-05 | 2026-11-23 | 2026-11-23 | 5 / 5 | 1,566.9 |  |
+| [`bert_xl_b2048_lr3p13e5.py`](rna/bert_xl_b2048_lr3p13e5.py) | rna BERT xl -- batch 2048, lr 3.13e-05 | 2026-11-23 | 2026-11-23 | 5 / 5 | 1,566.8 |  |
+| [`bert_xl_b4096_lr2p21e5.py`](rna/bert_xl_b4096_lr2p21e5.py) | rna BERT xl -- batch 4096, lr 2.21e-05 | 2026-11-23 | 2026-11-23 | 5 / 5 | 1,566.9 |  |
+| [`bert_xl_b4096_lr3p16e5.py`](rna/bert_xl_b4096_lr3p16e5.py) | rna BERT xl -- batch 4096, lr 3.16e-05 | 2026-11-23 | 2026-11-23 | 5 / 5 | 1,566.9 |  |
+| [`bert_xl_b4096_lr4p43e5.py`](rna/bert_xl_b4096_lr4p43e5.py) | rna BERT xl -- batch 4096, lr 4.43e-05 | 2026-11-23 | 2026-11-23 | 5 / 5 | 1,566.9 |  |
 | [`gpt2_large_b256_lr1p9e4.py`](rna/gpt2_large_b256_lr1p9e4.py) | rna GPT-2 large -- batch 256, lr 0.00019 | 2026-11-23 | 2026-11-25 | 3 / 3 | 1,152.0 |  |
 | [`gpt2_large_b512_lr2p68e4.py`](rna/gpt2_large_b512_lr2p68e4.py) | rna GPT-2 large -- batch 512, lr 0.000268 | 2026-11-23 | 2026-11-25 | 3 / 3 | 822.5 |  |
 | [`gpt2_medium_b1024_lr7p59e4.py`](rna/gpt2_medium_b1024_lr7p59e4.py) | rna GPT-2 medium -- batch 1024, lr 0.000759 | 2026-11-23 | 2026-11-25 | 2 / 2 | 537.4 |  |
@@ -836,13 +846,22 @@ run ごとの内訳はジョブ単位の TSV のジョブ名で見分ける。
 | [`gpt2_large_b1024_lr3p79e4.py`](rna/gpt2_large_b1024_lr3p79e4.py) | rna GPT-2 large -- batch 1024, lr 0.000379 | 2026-11-23 | 2026-11-25 | 3 / 3 | 822.4 |  |
 | [`gpt2_large_b2048_lr5p37e4.py`](rna/gpt2_large_b2048_lr5p37e4.py) | rna GPT-2 large -- batch 2048, lr 0.000537 | 2026-11-23 | 2026-11-25 | 3 / 3 | 822.4 |  |
 | [`gpt2_large_b4096_lr7p59e4.py`](rna/gpt2_large_b4096_lr7p59e4.py) | rna GPT-2 large -- batch 4096, lr 0.000759 | 2026-11-23 | 2026-11-25 | 3 / 3 | 891.3 |  |
-| [`gpt2_xl_b1024_lr3p79e4.py`](rna/gpt2_xl_b1024_lr3p79e4.py) | rna GPT-2 xl -- batch 1024, lr 0.000379 | 2026-11-23 | 2026-11-25 | 4 / 5 | 1,321.0 |  |
-| [`gpt2_xl_b2048_lr5p37e4.py`](rna/gpt2_xl_b2048_lr5p37e4.py) | rna GPT-2 xl -- batch 2048, lr 0.000537 | 2026-11-23 | 2026-11-25 | 4 / 5 | 1,319.9 |  |
-| [`gpt2_xl_b256_lr1p9e4.py`](rna/gpt2_xl_b256_lr1p9e4.py) | rna GPT-2 xl -- batch 256, lr 0.00019 | 2026-11-23 | 2026-11-25 | 4 / 5 | 1,323.1 |  |
-| [`gpt2_xl_b4096_lr7p59e4.py`](rna/gpt2_xl_b4096_lr7p59e4.py) | rna GPT-2 xl -- batch 4096, lr 0.000759 | 2026-11-23 | 2026-11-25 | 4 / 5 | 1,319.5 |  |
-| [`gpt2_xl_b512_lr2p68e4.py`](rna/gpt2_xl_b512_lr2p68e4.py) | rna GPT-2 xl -- batch 512, lr 0.000268 | 2026-11-23 | 2026-11-25, 2026-12-06 | 3 / 4 | 1,078.2 |  |
+| [`gpt2_xl_b1024_lr3p79e4.py`](rna/gpt2_xl_b1024_lr3p79e4.py) | rna GPT-2 xl -- batch 1024, lr 0.000379 | 2026-11-23 | 2026-11-25 | 5 / 5 | 1,351.8 |  |
+| [`gpt2_xl_b2048_lr5p37e4.py`](rna/gpt2_xl_b2048_lr5p37e4.py) | rna GPT-2 xl -- batch 2048, lr 0.000537 | 2026-11-23 | 2026-11-25 | 5 / 5 | 1,350.7 |  |
+| [`gpt2_xl_b256_lr1p9e4.py`](rna/gpt2_xl_b256_lr1p9e4.py) | rna GPT-2 xl -- batch 256, lr 0.00019 | 2026-11-23 | 2026-11-25 | 5 / 5 | 1,353.9 |  |
+| [`gpt2_xl_b4096_lr7p59e4.py`](rna/gpt2_xl_b4096_lr7p59e4.py) | rna GPT-2 xl -- batch 4096, lr 0.000759 | 2026-11-23 | 2026-11-25 | 5 / 5 | 1,350.3 |  |
+| [`gpt2_xl_b512_lr2p68e4.py`](rna/gpt2_xl_b512_lr2p68e4.py) | rna GPT-2 xl -- batch 512, lr 0.000268 | 2026-11-23 | 2026-11-25, 2026-12-06 | 4 / 4 | 1,109.0 |  |
 | [`bert_small_b256_lr4p74e5.py`](rna/bert_small_b256_lr4p74e5.py) | rna BERT small -- batch 256, lr 4.74e-05 | 2026-11-27 | 2026-11-27 | 2 / 2 | 351.7 |  |
 | [`bert_small_b512_lr6p71e5.py`](rna/bert_small_b512_lr6p71e5.py) | rna BERT small -- batch 512, lr 6.71e-05 | 2026-11-27 | 2026-11-27 | 2 / 2 | 349.9 |  |
+| [`bert_medium_b256_lr1p33e4.py`](rna/bert_medium_b256_lr1p33e4.py) | rna BERT medium -- batch 256, lr 0.000133 | 2026-12-16 | 2026-12-16 | 1 / 1 | 30.4 |  |
+| [`bert_small_b1024_lr2p66e4.py`](rna/bert_small_b1024_lr2p66e4.py) | rna BERT small -- batch 1024, lr 0.000266 | 2026-12-16 | 2026-12-16 | 1 / 1 | 30.4 |  |
+| [`bert_large_b256_lr7p53e5.py`](rna/bert_large_b256_lr7p53e5.py) | rna BERT large -- batch 256, lr 7.53e-05 | 2026-12-16 | 2026-12-16 | 1 / 1 | 30.4 |  |
+| [`bert_large_b512_lr1p06e4.py`](rna/bert_large_b512_lr1p06e4.py) | rna BERT large -- batch 512, lr 0.000106 | 2026-12-16 | 2026-12-16 | 1 / 1 | 30.4 |  |
+| [`bert_medium_b1024_lr2p66e4.py`](rna/bert_medium_b1024_lr2p66e4.py) | rna BERT medium -- batch 1024, lr 0.000266 | 2026-12-16 | 2026-12-16 | 1 / 1 | 30.4 |  |
+| [`bert_medium_b512_lr1p88e4.py`](rna/bert_medium_b512_lr1p88e4.py) | rna BERT medium -- batch 512, lr 0.000188 | 2026-12-16 | 2026-12-16 | 1 / 1 | 30.4 |  |
+| [`bert_large_b1024_lr1p51e4.py`](rna/bert_large_b1024_lr1p51e4.py) | rna BERT large -- batch 1024, lr 0.000151 | 2026-12-16 | 2026-12-16 | 1 / 1 | 30.4 |  |
+| [`bert_large_b2048_lr3p04e4.py`](rna/bert_large_b2048_lr3p04e4.py) | rna BERT large -- batch 2048, lr 0.000304 | 2026-12-16 | 2026-12-16 | 1 / 1 | 30.4 |  |
+| [`bert_large_b4096_lr4p3e4.py`](rna/bert_large_b4096_lr4p3e4.py) | rna BERT large -- batch 4096, lr 0.00043 | 2026-12-16 | 2026-12-16 | 1 / 1 | 30.4 |  |
 | [`bert_celltype_large.py`](rna/bert_celltype_large.py) | BERT (large) fine-tuning config for RNA cell type annotation | 2026-04-30 |  |  |  |  |
 | [`bert_celltype_medium.py`](rna/bert_celltype_medium.py) | BERT (medium) fine-tuning config for RNA cell type annotation | 2026-04-30 |  |  |  |  |
 | [`bert_celltype_small.py`](rna/bert_celltype_small.py) | BERT (small) fine-tuning config for RNA cell type annotation | 2026-04-30 |  |  |  |  |
@@ -872,16 +891,6 @@ run ごとの内訳はジョブ単位の TSV のジョブ名で見分ける。
 | `compounds/bert_small_lr2e3_dgtrace.py` | 2026-11-05 | 1 / 1 | 10.3 |
 | `molecule_nat_lang/bert_small_24k_lr1e3_dgtrace.py` | 2026-11-05 | 1 / 1 | 19.2 |
 | `molecule_nat_lang/bert_small_24k_lr2e3_dgtrace.py` | 2026-11-05 | 1 / 1 | 18.0 |
-| `molecule_nat_lang/bert_xl_b4096_lr2e5.py` | 2026-12-08 | 1 / 2 | 248.8 |
 | `protein_sequence/bert_small_lr1e3_dgtest.py` | 2026-11-13 | 1 / 1 | 12.7 |
 | `protein_sequence/bert_small_lr1e3_dgtrace.py` | 2026-11-05 | 1 / 1 | 18.4 |
 | `protein_sequence/bert_small_lr3e4_dgtrace.py` | 2026-11-05 | 1 / 1 | 18.1 |
-| `rna/bert_large_b1024_lr1p51e4.py` | 2026-12-16 | 0 / 1 | 0.0 |
-| `rna/bert_large_b2048_lr3p04e4.py` | 2026-12-16 | 0 / 1 | 0.0 |
-| `rna/bert_large_b256_lr7p53e5.py` | 2026-12-16 | 0 / 1 | 0.0 |
-| `rna/bert_large_b4096_lr4p3e4.py` | 2026-12-16 | 0 / 1 | 0.0 |
-| `rna/bert_large_b512_lr1p06e4.py` | 2026-12-16 | 0 / 1 | 0.0 |
-| `rna/bert_medium_b1024_lr2p66e4.py` | 2026-12-16 | 0 / 1 | 0.0 |
-| `rna/bert_medium_b256_lr1p33e4.py` | 2026-12-16 | 0 / 1 | 0.0 |
-| `rna/bert_medium_b512_lr1p88e4.py` | 2026-12-16 | 0 / 1 | 0.0 |
-| `rna/bert_small_b1024_lr2p66e4.py` | 2026-12-16 | 0 / 1 | 0.0 |

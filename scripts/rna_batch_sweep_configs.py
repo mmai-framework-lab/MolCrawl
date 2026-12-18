@@ -237,6 +237,13 @@ def main() -> int:
     ap.add_argument("--configs-dir", default="molcrawl/tasks/pretrain/configs/rna")
     ap.add_argument("--check", action="store_true",
                     help="compare what is on disk against the inventory and write nothing")
+    ap.add_argument("--only-missing", action="store_true",
+                    help="write only the configs that are absent, and leave every file"
+                         " that exists exactly as it is. Adding a rate to a cell changes"
+                         " the 'number N of M' line of the arms already in it, and those"
+                         " arms are running: a segment that hands over imports whatever"
+                         " the file says at that moment, so the campaign in flight is"
+                         " not rewritten to fix a comment")
     ap.add_argument("--only-arch", choices=["bert", "gpt2"],
                     help="write only this framework's configs; the others are compared"
                          " and a difference is an error. The BERT arms are running from"
@@ -266,6 +273,12 @@ def main() -> int:
             else:
                 held.append(path)
             continue
+        if args.only_missing and os.path.exists(path):
+            if open(path, encoding="utf-8").read() == text:
+                same += 1
+            else:
+                held.append(path)
+            continue
         if args.check:
             if not os.path.exists(path):
                 missing.append(path)
@@ -291,7 +304,12 @@ def main() -> int:
             print(f"    - {path}")
         return 1 if differ or missing else 0
 
-    if held:
+    if held and args.only_missing:
+        # Expected here, and the reason the mode exists: these files are a running
+        # campaign's. Counted out loud so a surprising number is still visible.
+        print(f"=== {len(held)} existing config(s) differ from what would be rendered"
+              f" and were left untouched ({same} already match)")
+    elif held:
         print(f"=== {len(held)} config(s) of the other framework would have changed"
               f" and were left alone:", file=sys.stderr)
         for path in held:
