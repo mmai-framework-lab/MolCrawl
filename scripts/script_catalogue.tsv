@@ -420,6 +420,7 @@ scripts/build_run_conditions_deck.py workflows/build-run-conditions-deck.sbatch	
 scripts/arch_side_by_side_scan.py workflows/arch-side-by-side-scan.sbatch	Find tables that put two architectures side by side.	2 つのアーキテクチャを横に並べた表を検出
 scripts/collect_bert_order_facts.py	Collect the facts the 2026-09-17 BERT order asks to be reported.	2026-09-17 の BERT の指示が報告を求める事項を run から収集
 scripts/collect_hf_published_eval.py	Collect the evaluation series of models published on Hugging Face.	Hugging Face で公開済みのモデルの評価の系列を収集
+scripts/param_history_grid_rows.py	Rebuild the batch-size x lr grid rows of the parameter-history page from one commit's configs, read with ast.	パラメータ履歴のページのうち、バッチサイズ×学習率 Grid の行を、ある commit の config を ast で読んで作り直す
 scripts/script_catalogue.py	Write this catalogue from `scripts/script_catalogue.tsv`, and check that no script is missing from it.	`scripts/script_catalogue.tsv` からこの目録を作成し、載っていないスクリプトが無いかを検査
 # evald	Downstream evaluation: fetching the data	下流評価: データの取得
 workflows/data/_eval_data_common.sh	Shared functions for the `eval-data-*.sh` scripts.	`eval-data-*.sh` の共通関数

@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-`scripts/`・`workflows/`・`misc/` にある各スクリプトの担当の一覧。826 ファイルを 457 行に収録。
+`scripts/`・`workflows/`・`misc/` にある各スクリプトの担当の一覧。827 ファイルを 458 行に収録。
 
 **自動生成。** [`script_catalogue.tsv`](script_catalogue.tsv) から `python scripts/script_catalogue.py` で作成する。
 このファイルではなく TSV を編集すること。`--check` で、載っていないスクリプトを検出できる。
@@ -67,7 +67,7 @@
 - [rna: 細胞種の評価](#rnaeval) (38 ファイル)
 - [config・seed・データの検査](#config) (48 ファイル)
 - [checkpoint: 採用の確認と採点し直し](#ckpt) (21 ファイル)
-- [一覧・図・報告用の表](#report) (36 ファイル)
+- [一覧・図・報告用の表](#report) (37 ファイル)
 - [下流評価: データの取得](#evald) (22 ファイル)
 - [下流評価: 実行](#evalr) (31 ファイル)
 - [以前の作業（2026 年 5〜7 月）の記録](#old) (55 ファイル)
@@ -611,6 +611,7 @@
 | [`arch_side_by_side_scan.py`](arch_side_by_side_scan.py)<br>[`workflows/arch-side-by-side-scan.sbatch`](../workflows/arch-side-by-side-scan.sbatch) | 2 つのアーキテクチャを横に並べた表を検出 | 2026-11-02 |
 | [`collect_bert_order_facts.py`](collect_bert_order_facts.py) | 2026-09-17 の BERT の指示が報告を求める事項を run から収集 | 2026-09-17 |
 | [`collect_hf_published_eval.py`](collect_hf_published_eval.py) | Hugging Face で公開済みのモデルの評価の系列を収集 | 2026-10-30 |
+| [`param_history_grid_rows.py`](param_history_grid_rows.py) | パラメータ履歴のページのうち、バッチサイズ×学習率 Grid の行を、ある commit の config を ast で読んで作り直す | 2026-12-18 |
 | [`script_catalogue.py`](script_catalogue.py) † | `scripts/script_catalogue.tsv` からこの目録を作成し、載っていないスクリプトが無いかを検査 | 2026-12-15 |
 
 <a id="evald"></a>
