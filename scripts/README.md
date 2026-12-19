@@ -2,7 +2,7 @@
 
 [日本語](README.ja.md)
 
-What each script under `scripts/`, `workflows/` and `misc/` is for. 826 files, in 457 rows.
+What each script under `scripts/`, `workflows/` and `misc/` is for. 827 files, in 458 rows.
 
 **Generated** from [`script_catalogue.tsv`](script_catalogue.tsv) by `python scripts/script_catalogue.py`;
 edit the TSV, not this file. `--check` reports any script that is missing from it.
@@ -67,7 +67,7 @@ On a row with several files, at least one of them does.
 - [rna: cell-type evaluation](#rnaeval) (38 files)
 - [Checks on configs, seeds and data](#config) (48 files)
 - [Checkpoints: which one is adopted, and rescoring](#ckpt) (21 files)
-- [Inventories, figures and report tables](#report) (36 files)
+- [Inventories, figures and report tables](#report) (37 files)
 - [Downstream evaluation: fetching the data](#evald) (22 files)
 - [Downstream evaluation: running it](#evalr) (31 files)
 - [Earlier campaigns (May to July 2026), kept for the record](#old) (55 files)
@@ -611,6 +611,7 @@ two is not the same everywhere, so check this table before running one.
 | [`arch_side_by_side_scan.py`](arch_side_by_side_scan.py)<br>[`workflows/arch-side-by-side-scan.sbatch`](../workflows/arch-side-by-side-scan.sbatch) | Find tables that put two architectures side by side. | 2026-11-02 |
 | [`collect_bert_order_facts.py`](collect_bert_order_facts.py) | Collect the facts the 2026-09-17 BERT order asks to be reported. | 2026-09-17 |
 | [`collect_hf_published_eval.py`](collect_hf_published_eval.py) | Collect the evaluation series of models published on Hugging Face. | 2026-10-30 |
+| [`param_history_grid_rows.py`](param_history_grid_rows.py) | Rebuild the batch-size x lr grid rows of the parameter-history page from one commit's configs, read with ast. | 2026-12-18 |
 | [`script_catalogue.py`](script_catalogue.py) † | Write this catalogue from `scripts/script_catalogue.tsv`, and check that no script is missing from it. | 2026-12-15 |
 
 <a id="evald"></a>
