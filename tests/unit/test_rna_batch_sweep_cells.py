@@ -220,3 +220,46 @@ def test_a_newly_started_arm_is_listed_as_running_in_its_cell(tmp_path):
     assert row["arms_collapsed"] == 0
     assert row["multipliers_tried"] == "0.7,1,1.4"
     assert row["best_multiplier"] == "1.4"
+
+
+def test_an_arm_that_descended_and_one_that_never_did_are_told_apart(tmp_path):
+    # Item 2 of the judgment of 2026-12-21. Both of these end as collapsed, and
+    # the word alone would put them in one group. The one that reached 2.74
+    # learnt and came back up; the one that never got under 9.3710 did not.
+    descended = write_run(tmp_path, "descended",
+                          [(28224, 2.742512), (31584, 9.954176)])
+    # The three points are the real arm's: its whole series ran 9.3724 to
+    # 10.1548, never once under 9.3710.
+    never = write_run(tmp_path, "never",
+                      [(672, 9.372392), (3360, 9.373344), (4704, 10.154808)])
+
+    got_descended = summarise_arm(descended, budget=151200, grace=grace_steps(2048))
+    got_never = summarise_arm(never, budget=75600, grace=grace_steps(4096))
+
+    assert got_descended["status"] == got_never["status"] == "collapsed"
+    assert got_descended["ever_below_baseline"] is True
+    assert got_never["ever_below_baseline"] is False
+
+
+def test_the_baseline_test_is_the_minimum_not_the_last_value(tmp_path):
+    # The arm is at 10.15 when it stops, well above the baseline. What decides
+    # the column is that it was under it earlier: the question is whether the
+    # arm ever learnt, not where it ended.
+    run = write_run(tmp_path, "came-back-up", [(1000, 2.70), (2000, 10.15)])
+    assert summarise_arm(run, budget=75600, grace=0)["ever_below_baseline"] is True
+
+
+def test_the_cell_table_carries_the_baseline_column_for_every_arm(tmp_path):
+    # The column is written for running and reached arms too, so a reader does
+    # not have to guess what an empty cell means.
+    size, batch = "large", 2048
+    for multiplier, points in ((0.7, [(75600, 2.70), (151200, 2.66)]),
+                               (1.0, [(75600, 2.68), (151200, 2.65)]),
+                               (1.4, [(75600, 2.66), (151200, 2.634331)]),
+                               (2.0, [(28224, 2.742512), (31584, 9.954176)])):
+        write_run(tmp_path, arm_dir(size, batch, multiplier), points)
+
+    arms = [r for r in build(tmp_path)[1]
+            if r["size"] == size and r["batch"] == batch]
+    assert {r["multiplier"]: r["ever_below_baseline"] for r in arms} == {
+        "0.7": "yes", "1": "yes", "1.4": "yes", "2": "yes"}

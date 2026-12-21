@@ -147,6 +147,14 @@ GPT2_MIN_LR_DIVISOR = 10
 DEGENERATE_THRESHOLD = 9.0
 DEGENERATE_PATIENCE = 5
 
+#: What a model that reads none of its input scores on this metric: the unigram
+#: value, measured for rna as 9.3710. It is not a second collapse threshold --
+#: the detector uses DEGENERATE_THRESHOLD above, which is deliberately below it.
+#: It separates two things that both end at the detector: an arm that descended
+#: and came back up, and an arm that never got under this value at all. Item 2 of
+#: the judgment of 2026-12-21 asks for those two to be told apart.
+NO_CONTEXT_BASELINE = 9.3710
+
 #: grace is in steps and is compared against the absolute step count, so it cannot be
 #: one number across batches that differ 16-fold. It is a block position divided by
 #: each arm's batch. The position: of the four adopted arms, the last to fall below
