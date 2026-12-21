@@ -473,12 +473,21 @@ def main(argv=None) -> int:
                 "WRITTEN WITHOUT --logs: a collapse-stop is not visible here, so "
                 "ended says running for every arm short of its budget, whether it "
                 "was stopped or not, and collapsed only sees the last value"]),
+            # The note used to give the level test alone, which is what the gpt2
+            # rows do but not the bert ones: a bert arm the detector ended is
+            # collapsed whatever its last saved value says (2026-12-21f §2). A
+            # note that leaves that out invites the reader to recompute the
+            # column from final_value and find it disagrees.
             (f"collapsed = yes when the final value is at or above "
              f"{DEGENERATE_FLOOR}, the degenerate floor measured for this corpus"
              if args.arch == "gpt2" else
              f"collapsed = yes when the judged metric's last value is at or above "
              f"{BERT_FLOOR}, the unigram cross-entropy at the [MASK] positions "
-             "measured on this build (2026-11-02, mlm_lookup_baselines.py)"),
+             "measured on this build (2026-11-02, mlm_lookup_baselines.py), or "
+             "when the collapse detector ended the run -- an arm that stopped "
+             "improving saves nothing after it turns, so the newest checkpoint's "
+             "history can end below the floor while the value the detector "
+             "stopped on, in stopped_at_value, is above it"),
             ("beside_metric is the series reported next to the judged one "
              f"({BERT_BESIDE} beside {BERT_JUDGED}, 2026-11-20 §2); beside_at_best "
              "and beside_final are its values at best_step and final_step"
