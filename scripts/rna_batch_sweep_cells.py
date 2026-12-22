@@ -32,6 +32,13 @@ because an arm that has just started is at that baseline for an honest reason --
 calling that collapsed would retire an arm on its first evaluation.
 ``running`` is every other arm short of budget.
 
+``collapsed`` does not say how the arm got there. Item 2 of the judgment of
+2026-12-21 asks for two routes to be told apart, so the per-arm table carries
+``ever_below_baseline``: whether the arm's minimum ever went under the
+no-context baseline of 9.3710. Nine of the ten stopped arms descended to
+2.678--2.767 and came back up; ``rna-large-b4096-lr4p3e4`` never went under it
+at all. Reporting both as one word would read as if all ten had failed to learn.
+
 Item 2 of the judgment of 2026-12-18 narrows what the cell columns may be read
 from. An arm that is still running has not answered anything yet, so it is kept
 out of ``multipliers_tried``, out of the winner, and out of the position: those
@@ -71,6 +78,7 @@ from scripts.rna_batch_sweep_arms import (  # noqa: E402
     BATCHES,
     DEGENERATE_THRESHOLD,
     GRACE_BLOCKS,
+    NO_CONTEXT_BASELINE,
     SIZES,
     lr_slug,
     multipliers_for,
@@ -102,7 +110,7 @@ ARM_COLUMNS = [
     "arch", "size", "batch", "multiplier", "lr", "run", "status",
     "budget_steps", "last_step", "consumed_fraction",
     "min_value", "min_step", "value_at_budget", "last_value", "last_minus_min",
-    "eval_points", "metric",
+    "ever_below_baseline", "eval_points", "metric",
 ]
 
 
@@ -172,6 +180,13 @@ def summarise_arm(run: Path, budget: int, grace: int = 0) -> dict:
         "status": status, "last_step": last_step, "last_value": last_value,
         "min_step": min_step, "min_value": min_value, "value_at_budget": at_budget,
         "last_minus_min": last_value - min_value, "eval_points": len(points),
+        # Item 2 of the judgment of 2026-12-21: an arm that went under the
+        # no-context baseline and came back up, and an arm that never went under
+        # it, reach the detector by different routes and are not to be reported
+        # under one word. The test is on the minimum over the whole series, so a
+        # single evaluation below the baseline is enough to say it learnt
+        # something; it says nothing about how much.
+        "ever_below_baseline": min_value < NO_CONTEXT_BASELINE,
         "source": state,
     }
 
@@ -221,6 +236,8 @@ def build(runs: Path):
                     "last_value": (f"{got['last_value']:.6f}" if "last_value" in got else ""),
                     "last_minus_min": (f"{got['last_minus_min']:+.6f}"
                                        if "last_minus_min" in got else ""),
+                    "ever_below_baseline": ("yes" if got["ever_below_baseline"] else "no"
+                                            ) if "ever_below_baseline" in got else "",
                     "eval_points": got.get("eval_points", ""),
                     "metric": METRIC,
                 })
