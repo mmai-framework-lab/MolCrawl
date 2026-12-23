@@ -60,7 +60,7 @@ def test_handled_reads_ids_and_reasons(tmp_path):
 def test_handled_tolerates_no_reason_and_no_file(tmp_path):
     path = tmp_path / "bare.tsv"
     path.write_text("384933\n", encoding="utf-8")
-    assert K.read_handled(str(path)) == {"384933": "(理由なし)"}
+    assert K.read_handled(str(path)) == {"384933": "(no reason given)"}
     assert K.read_handled(str(tmp_path / "absent.tsv")) == {}
     assert K.read_handled(None) == {}
 
@@ -80,11 +80,11 @@ def test_a_handled_job_is_not_counted_among_the_ones_needing_action(tmp_path, ca
 
     K.main(["--job", "384933", "--job", "385999", "--handled", str(handled)])
     out = capsys.readouterr().out
-    assert "★対処が要る: 1 件" in out
-    assert "既に対処済み: 1 件" in out
+    assert "needs action: 1" in out
+    assert "already answered for: 1" in out
     assert "resubmitted as 385354" in out
     # the real one is still there, and not buried in a standing list
-    assert "385999" in out.split("既に対処済み")[0]
+    assert "385999" in out.split("already answered for")[0]
 
 
 def test_a_handled_cancelled_job_is_set_aside_too(tmp_path, capsys, monkeypatch):
@@ -106,15 +106,15 @@ def test_a_handled_cancelled_job_is_set_aside_too(tmp_path, capsys, monkeypatch)
     }
     monkeypatch.setattr(K, "sacct", lambda ids: rows)
     handled = tmp_path / "handled.tsv"
-    handled.write_text("job_id\twhy\n424777\t550364 として出し直した\n",
+    handled.write_text("job_id\twhy\n424777\tresubmitted as 550364\n",
                        encoding="utf-8")
 
     K.main(["--job", "424777", "--job", "424999", "--handled", str(handled)])
     out = capsys.readouterr().out
-    assert "状態が分からない: 1 件" in out
-    assert "既に対処済み: 1 件" in out
-    assert "550364 として出し直した" in out
-    before = out.split("既に対処済み")[0]
+    assert "state not known: 1" in out
+    assert "already answered for: 1" in out
+    assert "resubmitted as 550364" in out
+    before = out.split("already answered for")[0]
     assert "424999" in before and "424777" not in before
 
 
@@ -124,8 +124,8 @@ def test_without_a_handled_list_nothing_changes(capsys, monkeypatch):
     monkeypatch.setattr(K, "sacct", lambda ids: rows)
     K.main(["--job", "384933"])
     out = capsys.readouterr().out
-    assert "★対処が要る: 1 件" in out
-    assert "既に対処済み" not in out
+    assert "needs action: 1" in out
+    assert "already answered for" not in out
 
 
 def test_a_spare_that_is_also_handled_is_counted_once(tmp_path, capsys, monkeypatch):
@@ -157,15 +157,15 @@ def test_a_spare_that_is_also_handled_is_counted_once(tmp_path, capsys, monkeypa
     K.main(["--job", "400001", "--job", "400002", "--job", "400003",
             "--logs", str(logs), "--handled", str(handled)])
     out = capsys.readouterr().out
-    assert "★対処が要る: 1 件" in out        # only 400003
-    assert "既に対処済み: 1 件" in out        # only 400002
-    assert "断った: 1 件" in out              # only 400001
+    assert "needs action: 1" in out        # only 400003
+    assert "already answered for: 1" in out        # only 400002
+    assert "refused a spare segment: 1" in out              # only 400001
 
     # The spare heading carries a count and no rows, so the job is identified by
     # where it does NOT appear: neither among the ones to act on nor among the
     # handled, which is what "counted once" means here.
-    actionable_block = out.split("★対処が要る")[1].split("既に対処済み")[0]
-    handled_block = out.split("既に対処済み")[1].split("断った")[0]
+    actionable_block = out.split("needs action")[1].split("already answered for")[0]
+    handled_block = out.split("already answered for")[1].split("refused a spare segment")[0]
     assert "400001" not in actionable_block
     assert "400001" not in handled_block
     assert "400002" in handled_block and "400002" not in actionable_block
