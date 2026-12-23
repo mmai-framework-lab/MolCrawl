@@ -13,6 +13,14 @@
 #   sbatch --export=ALL[,DRY_RUN=1][,SUFFIX=_extm][,SCHEDULER=rewrite|remove]\
 #          [,ONLY_ARCH=bert|gpt2] workflows/molnl-extend-prepare.sbatch
 #
+# RUNS_OVERRIDE stages runs this list does not name, one "<source run> <final step>
+# <arch>" per line, and is how the 2026-12-23 order's single BERT xl extension was
+# staged: the default list is the seven runs of the 2026-11-16 order and xl is not
+# among them. Export it from the shell rather than through --export=, which splits on
+# commas and would cut the lines apart. Everything after it -- the copy, the scheduler
+# hand-over, the byte-for-byte check -- is the same code path as the default list, so
+# a run staged this way is staged the way the seven were.
+#
 # SUFFIX names the extension directories, so a second extension of the same arms stages
 # beside the first instead of over it. The extension config has to carry the same suffix:
 # the launcher derives the output directory from the config name, and the rate written
@@ -80,9 +88,10 @@ echo "dry run  : ${DRY_RUN}"
 echo "suffix   : ${SUFFIX}"
 echo "scheduler: ${SCHEDULER}"
 echo "only arch: ${ONLY_ARCH:-(both)}"
+echo "run list : $([ -n "${RUNS_OVERRIDE:-}" ] && echo 'RUNS_OVERRIDE' || echo "the default seven of the 2026-11-16 order")"
 
 # <source run> <final step> <arch>
-RUNS="
+RUNS="${RUNS_OVERRIDE:-"
 bert_small_24k_lr1e3 24000 bert
 bert_medium_24k_lr3e4 24000 bert
 bert_large_24k_lr1p7e4 24000 bert
@@ -90,7 +99,7 @@ gpt2_small_1500_lr1p2e3 1500 gpt2
 gpt2_medium_1500_lr6e4 1500 gpt2
 gpt2_large_1500_lr3e4 1500 gpt2
 gpt2_xl_1500_lr3e4 1500 gpt2
-"
+"}"
 
 _sizes() {  # every regular file under $1 as "<relative path> <bytes>", sorted
   (cd "$1" && find . -type f -printf '%P %s\n' | sort)
