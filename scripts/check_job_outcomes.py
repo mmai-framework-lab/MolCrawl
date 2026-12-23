@@ -139,7 +139,7 @@ def read_handled(path):
             parts = line.split("\t")
             if not parts[0].strip().isdigit():
                 continue          # a header, or a line that names no job
-            handled[parts[0].strip()] = parts[1].strip() if len(parts) > 1 else "(理由なし)"
+            handled[parts[0].strip()] = parts[1].strip() if len(parts) > 1 else "(no reason given)"
     return handled
 
 
@@ -169,7 +169,7 @@ def main(argv=None) -> int:
         ids.extend(read_record(r))
     ids = sorted(set(ids), key=lambda x: (len(x), x))
     if not ids:
-        print("  job id が無い。--record か --job を渡す")
+        print("  no job id; pass --record or --job")
         return 2
 
     rows = sacct(ids)
@@ -200,25 +200,27 @@ def main(argv=None) -> int:
     actionable = [r for r in actionable if r["job_id"] not in handled]
     unknown = [r for r in unknown if r["job_id"] not in handled]
 
-    print(f"  照会 {len(ids)} 件 / Slurm が返した {len(rows)} 件")
-    for label, group in (("★対処が要る", actionable), ("状態が分からない", unknown)):
+    print(f"  asked about {len(ids)}; Slurm answered for {len(rows)}")
+    for label, group in (("needs action", actionable), ("state not known", unknown)):
         if group:
-            print(f"\n  {label}: {len(group)} 件")
+            print(f"\n  {label}: {len(group)}")
             for r in sorted(group, key=lambda x: x["job_id"]):
                 print(f"    {r['job_id']:>10s} {r['name'][:38]:38s} {r['state']:14s} "
                       f"{r['elapsed']:>11s} {r['end']}")
     if set_aside:
-        print(f"\n  既に対処済み: {len(set_aside)} 件")
+        print(f"\n  already answered for: {len(set_aside)}")
         for r in sorted(set_aside, key=lambda x: x["job_id"]):
             print(f"    {r['job_id']:>10s} {r['name'][:38]:38s} {r['state']:14s} "
                   f"{handled[r['job_id']]}")
     if spares:
-        print(f"\n  継続ガードが予備区間を断った: {len(spares)} 件（対処は要らない）")
-        print("    走り切った／前の区間が走り切った／前の区間が segments.log に無い")
+        print(f"\n  the continuation guard refused a spare segment: {len(spares)}"
+              " (nothing to do)")
+        print("    the run finished / the previous segment finished it / "
+              "segments.log does not name the previous segment's job")
     if missing:
-        print(f"\n  Slurm に記録が無い（古すぎる）: {len(missing)} 件 {missing[:8]}")
+        print(f"\n  no record in Slurm (too old): {len(missing)} {missing[:8]}")
     if not actionable and not unknown:
-        print("\n  対処が要るものは無い")
+        print("\n  nothing needs action")
 
     if args.out:
         os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
