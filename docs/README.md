@@ -2,6 +2,7 @@
 
 ## 01 – Getting Started
 
+- [Reproducing a pretraining run](01-getting_started/REPRODUCING_A_RUN.md) — download → corpus build → config → launch → checkpoint, per modality
 - [Environment Setup](01-getting_started/README.md)
 - [Path Configuration Management](01-getting_started/README_config.md)
 - [Web Interface Guide](01-getting_started/README_webinterface.md)

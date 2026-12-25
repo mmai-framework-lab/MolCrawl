@@ -16,6 +16,12 @@ For comprehensive documentation including environment setup details, dataset gui
 
 Before contributing code, read the **[Coding Conventions](docs/12-development/CODING_CONVENTIONS.md)**.
 
+To go from raw data to a trained checkpoint in order — which prepared build each config reads,
+how a run is launched and resumed, and which checkpoint is adopted — read
+**[Reproducing a pretraining run](docs/01-getting_started/REPRODUCING_A_RUN.md)**
+([日本語](docs/01-getting_started/REPRODUCING_A_RUN.ja.md)). The Quick Start below is the command list;
+that page is the procedure.
+
 What each script under `scripts/` and `workflows/` is for: the
 **[Script catalogue](scripts/README.md)** ([日本語](scripts/README.ja.md)), generated from
 `scripts/script_catalogue.tsv` by `scripts/script_catalogue.py`.
