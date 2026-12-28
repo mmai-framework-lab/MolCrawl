@@ -1478,6 +1478,9 @@ if __name__ == "__main__":
     # If resume_checkpoint is provided, training resumes from that checkpoint
     from molcrawl.core.utils.trainer_utils import install_tie_weights_on_resume
     install_tie_weights_on_resume(trainer)
+    # GPU utilization, power and temperature for as long as train() runs (issue #462).
+    from molcrawl.core.gpu_monitor import install_on_trainer
+    install_on_trainer(trainer, seq_len=max_length)
     if bool(eval_only):
         # One evaluation of one checkpoint, and then out. The conditions go into the
         # record with the number: the fixed mask only repeats while the rows are

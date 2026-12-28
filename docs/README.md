@@ -42,6 +42,7 @@
 - [ProteinGym Evaluation for BERT Models](06-operations/README_proteingym_bert.md)
 - [ProteinGym Evaluation for GPT-2 Models](06-operations/README_proteingym_gpt2.md)
 - [Resuming a Run under torch >= 2.6](06-operations/CHECKPOINT_RESUME_TORCH26.md)
+- [GPU Utilization, Power and Energy of a Training Run](06-operations/GPU_MONITORING.md)
 
 ## 07 – Reports
 

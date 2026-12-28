@@ -614,6 +614,18 @@ if __name__ == "__main__":
     local_iter_num = 0  # number of iterations in the lifetime of this process
     raw_model = model.module if ddp else model  # unwrap DDP container if needed
     running_mfu = -1.0
+    # GPU utilization, power and temperature for the rest of the process (issue #462).
+    # Called on every rank; the module picks one per node.
+    from molcrawl.core.gpu_monitor import start as _start_gpu_monitor
+
+    _gpu_monitor = _start_gpu_monitor(
+        out_dir,
+        model=raw_model,
+        global_batch=gradient_accumulation_steps * ddp_world_size * batch_size,
+        seq_len=block_size,
+        step=iter_num,
+    )
+
     while True:
         # determine and set the learning rate for this iteration
         lr = get_lr(iter_num) if decay_lr else learning_rate
@@ -787,6 +799,7 @@ if __name__ == "__main__":
                 )
         iter_num += 1
         local_iter_num += 1
+        _gpu_monitor.progress(iter_num)
 
         # termination conditions
         if iter_num > max_iters:

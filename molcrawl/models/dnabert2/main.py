@@ -417,6 +417,9 @@ if __name__ == "__main__":
     print("🚀 Starting DNABERT-2 training...")
     from molcrawl.core.utils.trainer_utils import install_tie_weights_on_resume
     install_tie_weights_on_resume(trainer)
+    # GPU utilization, power and temperature for as long as train() runs (issue #462).
+    from molcrawl.core.gpu_monitor import install_on_trainer
+    install_on_trainer(trainer, seq_len=max_length)
     try:
         trainer.train(resume_from_checkpoint=resume_checkpoint)
         print("✅ Training completed successfully!")
