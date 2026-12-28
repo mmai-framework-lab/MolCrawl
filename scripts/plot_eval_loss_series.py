@@ -200,6 +200,30 @@ def floors(ax, items, side="right"):
                     ha=ha, fontsize=7.8, color=INK_3)
 
 
+def marks(ax, items, to_x):
+    """Vertical lines at named steps -- where a run was resumed, or where the way
+    a metric was computed changed.
+
+    These are given in steps, not in the figure's x quantity, because that is how
+    they are known: a run resumes at a step, and a schedule is written in steps.
+    The caller passes the same step-to-x map its curves were drawn with, so the
+    line cannot land somewhere the curve did not.
+
+    A point before such a line and a point after it may not be the same
+    measurement. Drawing the line is how that stays visible once the curve is
+    read by someone who was not there.
+    """
+    for item in items:
+        x = to_x(item["step"])
+        ax.axvline(x, color=INK_3, linewidth=1, linestyle=(0, (2, 3)), zorder=1)
+        ax.annotate(item["label"], (x, item.get("y", 0.98)),
+                    xycoords=("data", "axes fraction"),
+                    textcoords="offset points",
+                    xytext=(item.get("dx", 4), item.get("dy", -2)),
+                    ha=item.get("ha", "left"), va="top",
+                    fontsize=7.8, color=INK_3)
+
+
 # --------------------------------------------------------------------------- figures
 
 def x_scaler(cfg, params=None):
@@ -716,7 +740,7 @@ def fig_lines_tsv(cfg, out_dir):
         drawn += 1
     if not drawn:
         raise SystemExit(f"{cfg['file']}: no series matched the TSV")
-    ax.set_xscale("log")
+    ax.set_xscale(cfg.get("xscale", "log"))
     if cfg.get("yscale", "log") == "log":
         ax.set_yscale("log")
     if cfg.get("ylim"):
@@ -724,6 +748,11 @@ def fig_lines_tsv(cfg, out_dir):
     if cfg.get("xlim"):
         ax.set_xlim(*cfg["xlim"])
     style(ax, cfg.get("xlabel", "学習に使った計算量（PF-days、C = 6ND）"), cfg["ylabel"])
+    if cfg.get("marks"):
+        # The same N the curves were drawn with, so a line at a step sits where
+        # that step sits on the curve.
+        n = cfg.get("mark_params", cfg["series"][0]["params"])
+        marks(ax, cfg["marks"], lambda st: 6 * n * st * per_step / PF_DAY)
     if cfg.get("floors"):
         floors(ax, cfg["floors"], cfg.get("floor_side", "left"))
     ax.legend(frameon=False, fontsize=10.5, labelcolor=INK_2,
